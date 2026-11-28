@@ -102,11 +102,13 @@ func Self() Identity {
 	return Identity{Name: "cic-primitive-eval", Version: "0.1.0", Source: src}
 }
 
+// fieldPlanWire is one planned path and how it is compared.
 type fieldPlanWire struct {
 	Path    string `json:"path"`
 	Compare string `json:"compare"`
 }
 
+// requestWire is the request document.
 type requestWire struct {
 	Protocol    int                    `json:"protocol"`
 	Intent      map[string]interface{} `json:"intent"`
@@ -126,6 +128,7 @@ type requestWire struct {
 	} `json:"plan"`
 }
 
+// responseWire is the response document.
 type responseWire struct {
 	Protocol      int             `json:"protocol"`
 	Engine        Identity        `json:"engine"`
@@ -135,6 +138,7 @@ type responseWire struct {
 	Error         *errorWire      `json:"error,omitempty"`
 }
 
+// errorWire is the rejection carried by a response.
 type errorWire struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
