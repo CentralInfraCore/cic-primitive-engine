@@ -272,11 +272,14 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 
 // write encodes the response document and returns the exit code.
 func write(out io.Writer, resp responseWire, exit int) int {
-	b, err := json.Marshal(resp)
-	if err != nil {
+	// the embedded canonical verdict must reach the caller byte for byte: the default encoder would rewrite <, > and & inside it
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(resp); err != nil {
 		return ExitInternal
 	}
-	if _, err := out.Write(append(b, '\n')); err != nil {
+	if _, err := out.Write(buf.Bytes()); err != nil {
 		return ExitInternal
 	}
 	return exit

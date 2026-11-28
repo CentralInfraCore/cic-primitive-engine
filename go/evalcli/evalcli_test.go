@@ -169,3 +169,41 @@ func TestARequestAtTheLimitIsAccepted(t *testing.T) {
 		t.Fatalf("a request one byte over the limit was accepted: exit %d", code)
 	}
 }
+
+// the verdict reaches the caller byte for byte even when it contains characters the default JSON encoder would rewrite: the
+// embedded bytes are exactly the engine's own canonical bytes (which themselves spell & < > as \u escapes)
+func TestTheVerdictIsNotReEscaped(t *testing.T) {
+	req := []byte(`{"protocol":1,"intent":{"a&b<c>":1},"observed":{"a&b<c>":1},"observation":[{"path":"/a&b<c>","coverage":"observed"}],"plan":{"scalars":[{"path":"/a&b<c>","compare":"exact"}],"collections":[]}}`)
+	r, code, _ := run(t, req, Options{})
+	if code != ExitOK {
+		t.Fatalf("exit %d error %+v", code, r.Error)
+	}
+	var rq requestWire
+	if err := json.Unmarshal(req, &rq); err != nil {
+		t.Fatal(err)
+	}
+	v, err := evaluate(&rq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := v.CanonicalBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(r.Verdict, want) {
+		t.Fatalf("the embedded verdict differs from the canonical bytes\n got %s\nwant %s", r.Verdict, want)
+	}
+	if r.VerdictDigest != digestOf(want) {
+		t.Fatal("the verdict digest does not cover the canonical bytes")
+	}
+}
+
+// write must not rewrite the embedded verdict, whatever bytes it holds (the default encoder would turn < > & and U+2028 into escapes)
+func TestWriteKeepsEmbeddedBytesVerbatim(t *testing.T) {
+	var out bytes.Buffer
+	embedded := "{\"a\":\"<&> \"}"
+	write(&out, responseWire{Protocol: Protocol, Verdict: json.RawMessage(embedded)}, ExitOK)
+	if !strings.Contains(out.String(), embedded) {
+		t.Fatalf("the embedded bytes were rewritten: %q", out.String())
+	}
+}
