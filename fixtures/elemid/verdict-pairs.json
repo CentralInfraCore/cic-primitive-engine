@@ -27,7 +27,10 @@
     "code": "PATH_KEY_TYPE",
     "side": "observed"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=100}].value"
+  ]
  },
  {
   "id": "V02",
@@ -60,7 +63,11 @@
   "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{name=a,zone=b,zone=c}/value\": \"CONFORMANT\"}",
   "protocol2_expect": {
    "not_conformant": true
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value",
+   "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value"
+  ]
  },
  {
   "id": "V03",
@@ -94,7 +101,10 @@
     "code": "PATH_DUPLICATE_IDENTITY",
     "side": "observed"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
  },
  {
   "id": "V04",
@@ -128,7 +138,10 @@
     "code": "PATH_DUPLICATE_IDENTITY",
     "side": "intent"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
  },
  {
   "id": "V05",
@@ -162,7 +175,10 @@
     "code": "PATH_DUPLICATE_IDENTITY",
     "side": "intent"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
  },
  {
   "id": "V06",
@@ -192,7 +208,10 @@
     "code": "PATH_KEY_TYPE",
     "side": "intent"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"<nil>\"}].value"
+  ]
  },
  {
   "id": "V07",
@@ -221,6 +240,9 @@
     "code": "PATH_KEY_MISSING",
     "side": "intent"
    }
-  }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"<nil>\"}].value"
+  ]
  }
 ]
