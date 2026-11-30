@@ -232,6 +232,7 @@ pub mod reader;
 pub mod receipt;
 pub mod schema_identity;
 pub mod verdict;
+pub mod verdict_v2;
 
 pub use canonical::{digest, to_canonical_json};
 pub use collection::{Collection, CollectionTopology};
