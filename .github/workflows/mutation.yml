@@ -98,7 +98,7 @@ jobs:
       - name: Every listed mutant was tested exactly once, and the outcomes are counted
         run: |
           # shellcheck disable=SC2086
-          cargo mutants --workspace $MUTANT_FILES --list > listed.txt
+          cargo mutants --workspace $MUTANT_FILES --list --colors never > listed.txt
           python3 - <<'PY'
           import glob, json, collections
           listed = [l for l in open("listed.txt").read().splitlines() if l.strip()]
