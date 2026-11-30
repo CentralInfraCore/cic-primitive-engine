@@ -207,3 +207,30 @@ func TestWriteKeepsEmbeddedBytesVerbatim(t *testing.T) {
 		t.Fatalf("the embedded bytes were rewritten: %q", out.String())
 	}
 }
+
+// numbers are carried exactly: integers beyond 2^53 that differ must not compare equal
+func TestNumbersAreNotRoundedThroughFloat64(t *testing.T) {
+	req := func(intent, observed string) []byte {
+		return []byte(`{"protocol":1,"intent":{"a":` + intent + `},"observed":{"a":` + observed + `},"observation":[{"path":"/a","coverage":"observed"}],"plan":{"scalars":[{"path":"/a","compare":"exact"}],"collections":[]}}`)
+	}
+	for _, c := range []struct{ intent, observed, want string }{
+		{"9007199254740992", "9007199254740993", "DRIFT"},
+		{"9007199254740993", "9007199254740993", "CONFORMANT"},
+		{"12345678901234567890", "12345678901234567891", "DRIFT"},
+		{"1", "2", "DRIFT"},
+	} {
+		r, code, _ := run(t, req(c.intent, c.observed), Options{})
+		if code != ExitOK {
+			t.Fatalf("%s vs %s: exit %d %+v", c.intent, c.observed, code, r.Error)
+		}
+		var v struct {
+			Fields map[string]string `json:"fields"`
+		}
+		if err := json.Unmarshal(r.Verdict, &v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Fields["/a"] != c.want {
+			t.Errorf("%s vs %s: %s, want %s", c.intent, c.observed, v.Fields["/a"], c.want)
+		}
+	}
+}

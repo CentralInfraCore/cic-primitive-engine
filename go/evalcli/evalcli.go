@@ -241,6 +241,7 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 	var rq requestWire
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
+	dec.UseNumber() // a number stays exactly as written: a float64 would make 2^53 and 2^53+1 the same value
 	if err := dec.Decode(&rq); err != nil {
 		return reject(CodeRequestInvalid, err.Error(), ExitRejected)
 	}
