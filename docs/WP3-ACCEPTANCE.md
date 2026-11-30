@@ -26,31 +26,29 @@ pull request description, because a file cannot contain the SHA of the commit th
 | 3c.5b | A response bound to another request, or with a wrong verdict digest, is refused | partial | **no, not in the Engine** | no | no | the Engine only emits `request_digest` and `verdict_digest`; checking them is the consumer's job (Relay, WP-3d). No Engine-side verifier of a protocol 2 response exists. |
 | 3c.6 | Numeric profile: positive and negative vectors, both sides | yes | yes | yes | yes | vectors `decimal`, `exp`, `big-observed`, `limit-ok`, `minus-zero` (shared); Go also pins both boundary values `+-(2^53-1)` and `0` in `TestProtocol2Refusals`. |
 
-## Mutation (3c.4): what was run and what it does not show
+## Mutation (3c.4): workspace-level, measured
 
-`cargo mutants` was run (in a container, before this pass; the untracked `mutants.out/` is its output): 255 mutants, **196 caught, 37
-missed, 6 timeout, 16 unviable**. Per file:
+`cargo mutants` over the six files of the protocol 2 evaluator code (`engine/src/{pathtext,elemid,plan_v2,verdict_v2,digest_projection}.rs`,
+`cli/src/eval.rs`), each mutant tested against the **whole workspace** test suite (the engine crate and the CLI vectors), the unmutated baseline
+passing. The earlier run (255 mutants, engine crate tests only) did not mutate `cli/src/eval.rs` and `digest_projection.rs` and ran no CLI vector.
 
-| file | caught | missed | timeout | unviable |
-|---|---|---|---|---|
-| `engine/src/pathtext.rs` | 143 | 18 | 6 | 7 |
-| `engine/src/elemid.rs` | 36 | 6 | 0 | 0 |
-| `engine/src/plan_v2.rs` | 17 | 4 | 0 | 5 |
-| `engine/src/verdict_v2.rs` | **0** | 9 | 0 | 4 |
+**First measurement (the Engine head `ba41861`, PR #71, CI and a local run agree on every mutant): 355 mutants, 280 killed, 34 survived, 13 timeout,
+28 non-viable.** Classification, then tests for what was a gap (PR #72; the production code is unchanged, only tests and fixtures were added):
 
-What the run does **not** cover: `cli/src/eval.rs` and `engine/src/digest_projection.rs` were not mutated at all. The run used the
-`cic-primitive-engine` crate's own tests only, so the CLI vectors (the only tests that compare digests and canonical bytes) did not take part.
+| Group | Survivors / timeouts | Classification | Test added |
+|---|---|---|---|
+| numeric profile (`profile_ok`, 2 survivors, 4 timeouts of loop steps) | gap | the profile was only tested through whole requests | `fixtures/numeric-profile/vectors.json` (original tokens, limits and their neighbours), `profile_ok` called directly under a deadline |
+| `elemid.rs` (6 survivors) | 5 gaps | the order between two different problems in one list; the one spelling of a string value | `engine/tests/elemid_phases.rs` |
+| | 1 equivalent | `delete match arm (_, Value::Null)` in `component`: the arm is subsumed by the final `_ => KEY_TYPE` arm | |
+| `plan_v2.rs` (3 survivors) | 3 gaps | each rule of `validate` was never broken alone; the observed root's evidence over the observation list was never put against a disagreeing list | `engine/tests/plan_v2_validate.rs`, `engine/tests/plan_v2_evidence.rs` |
+| `pathtext.rs` (18 survivors, 10 timeouts) | 27 gaps | U+0020 and the control-character boundary, the escapes b f r t, the `\u00xx` escape, the end of the text, an escaped name character | `engine/tests/pathtext_edges.rs` (every call under a deadline) |
+| | 1 equivalent | `match guard ... with true` in `value`: for any other first character the numeric branch returns PATH_SYNTAX at `start`, which is `i`: the same code and offset as the arm `Some(_)` | |
+| `eval.rs` (6 survivors, 3 timeouts of `profile_ok`) | 6 gaps | the request size limit was never tested at the limit | `the_request_size_limit_is_exact` (4 MiB - 1, 4 MiB, 4 MiB + 1, twice the limit) |
+| `verdict_v2.rs` (1 survivor) | 1 equivalent | `|| to &&` in the internal guard of `evaluate_and_build_v2`: the only writer of `fields` and `consumed` is `plan_v2::classify`, which inserts both under one key, so both sides of the guard are false together; the guard is a defence against a later refactor and cannot be reached by any input | |
 
-Measured by hand in this pass (a mutant applied to the source, then `cargo test -p cic-primitive-engine` and the CLI vector test):
-the five `verdict_v2.rs` mutants of `conformance_plan_digest_v2` (`Ok(String::new())`, `Ok("xyzzy")`) and `canonical_bytes`
-(`Ok(vec![])`, `Ok(vec![0])`, `Ok(vec![1])`) **survive the engine crate's tests and are killed by the CLI vectors**. They are therefore not
-"missed" in the sense of an untested rule; they were outside the run's test scope. The remaining 4 `verdict_v2.rs` survivors (lines 128, 135,
-136, 142) are the internal-invariant guards of `evaluate_and_build_v2` and are **not classified** (equivalent or a missing test is undecided).
-The 18 + 6 + 4 survivors of `pathtext.rs`, `elemid.rs` and `plan_v2.rs` are also **not classified**.
-
-Counts of killed, lived and not covered, as the closing report needs them: killed 196 (in the engine-crate scope) + 5 (shown by hand), lived 37 - 5 = 32
-unclassified, timeout 6, unviable 16, not covered: the whole of `cli/src/eval.rs` and `digest_projection.rs`. **3c.4 stays not proven**
-until the run is repeated with the workspace tests in scope and the survivors are classified.
+**After (PR #72 head `bb772cc`): 355 mutants, 324 killed, 28 non-viable, 3 survived, 0 timeout.** The three survivors are the three equivalents
+above. A timeout is not counted as killed: the loop-step mutants that ended in the harness timeout are now failed assertions (the calls run under a
+deadline). Not shown: whether the Go program of the Engine, which is not mutated here, holds its peer's invariants to the same degree.
 
 ## WP-3d: Relay cross-repository acceptance
 
