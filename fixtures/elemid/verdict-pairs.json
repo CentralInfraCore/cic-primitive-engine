@@ -21,7 +21,13 @@
    }
   ],
   "contract_expects": "refused PATH_KEY_TYPE (observed side)",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=100}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=100}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_TYPE",
+    "side": "observed"
+   }
+  }
  },
  {
   "id": "V02",
@@ -51,7 +57,10 @@
    }
   ],
   "contract_expects": "not CONFORMANT (the elements do not correspond)",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{name=a,zone=b,zone=c}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{name=a,zone=b,zone=c}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "not_conformant": true
+  }
  },
  {
   "id": "V03",
@@ -79,7 +88,13 @@
    }
   ],
   "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "observed"
+   }
+  }
  },
  {
   "id": "V04",
@@ -107,7 +122,13 @@
    }
   ],
   "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
-  "legacy_engine_protocol_1_measured": "DRIFT {\"/tags/{key=env}/value\": \"DRIFT\"}"
+  "legacy_engine_protocol_1_measured": "DRIFT {\"/tags/{key=env}/value\": \"DRIFT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "intent"
+   }
+  }
  },
  {
   "id": "V05",
@@ -135,7 +156,13 @@
    }
   ],
   "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "intent"
+   }
+  }
  },
  {
   "id": "V06",
@@ -159,7 +186,13 @@
    }
   ],
   "contract_expects": "refused PATH_KEY_TYPE (intent side)",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_TYPE",
+    "side": "intent"
+   }
+  }
  },
  {
   "id": "V07",
@@ -182,6 +215,12 @@
    }
   ],
   "contract_expects": "refused PATH_KEY_MISSING (intent side)",
-  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}"
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_MISSING",
+    "side": "intent"
+   }
+  }
  }
 ]
