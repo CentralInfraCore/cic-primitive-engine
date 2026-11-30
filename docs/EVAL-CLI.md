@@ -35,3 +35,30 @@ Rejection codes of the adapter: `E_PROTOCOL`, `E_REQUEST_TOO_LARGE` (no `request
 
 `go/evalcli` replays every untampered differential verdict vector through the boundary and requires the pinned canonical bytes,
 the digests, determinism, the byte-binding of the request digest, the limit boundary (exactly at / one over) and each rejection.
+
+## Protocol 2 (WP-3 draft: `cic-path/1` and `cic-elemid/1`)
+
+Status: implemented in Go (`go/evalcli/v2.go`, `go/plan/plan_v2.go`, `go/verdict/v2.go`); **not** in Rust (the Rust peer has the identity
+and the path text, not the evaluation); **not** the Wire V2 freeze (capability, `authored_absent`, `schema_default`, `expected_keys`
+are not carried yet and stay under review). The legacy protocol 1 above is unchanged.
+
+Request: `{"protocol":2,"path_scheme":"cic-path/1","identity_scheme":"cic-elemid/1","profile":"cic-poc-numeric/1","intent":{...},
+"observed":{...},"observation":[{"path","coverage"}],"plan":{"scalars":[{"path","compare"}],"collections":[{"path","keys":[{"name","type"}],
+"elements":[{"path","compare"}]}]}}`. Every path is the strict canonical ADR 0006 text of field segments (`$.cidr_block`, `$.tags`,
+`$.value`); a legacy `/a/b` path is refused (`E_PLAN_INVALID`). A key is declared `{name, type}` (`string` or `integer`) in the schema's
+order; an element is found by its `cic-elemid/1` identity, and the observation names element paths as `$.tags[{key="env"}].value`.
+The three scheme/profile members are required and must be exactly these values; anything else is `E_PROTOCOL` (exit 2), with no
+fallback to the legacy.
+
+Numbers: the profile `cic-poc-numeric/1` is checked on the original token before anything is converted: an integer in its one writing
+within plus or minus (2^53 - 1); anything else (`1.0`, `1e2`, a larger integer, a decimal) is `E_NUMERIC_PROFILE` on the `intent` or
+`observed` side.
+
+Response: `{"protocol":2,"engine","request_digest","path_scheme","identity_scheme","profile","verdict":<canonical verdict>,"verdict_digest"}`;
+the verdict has `verdict_schema_version: 2`, `path_scheme`, `object`, `fields` (paths in `cic-path/1`), `conformance_plan_digest` (the
+projection carries the scheme names and the keys in their declared order) and `observation_digest`. A refusal carries `error.code`,
+`error.message` and, for an identity fault, `error.side` (`intent` or `observed`). An identity fault is found in the whole list before
+any comparison and refuses the whole request (exit 3); an element is matched by the byte equality of its identity text.
+
+The seven verdict-level pairs of `fixtures/elemid/verdict-pairs.json` are run on this path (library, command path `Run`, and the built
+binary), each under both orders of both lists.
