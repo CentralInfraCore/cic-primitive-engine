@@ -52,15 +52,22 @@ deadline). Not shown: whether the Go program of the Engine, which is not mutated
 
 ## WP-3d: Relay cross-repository acceptance
 
-State read from `CentralInfraCore/CIC_Relay` `main` at `86ea1ab` (a fresh shallow clone):
+**Correction.** The first version of this section read `CentralInfraCore/CIC_Relay` `main` at `86ea1ab`, which predates the integration; the work lives on
+`integration/o1` (CIC_Relay PR #236, verified head `44ec7c6`). Read there, the bridge exists in large part. State below: CIC_Relay PR #240 (a protocol 2
+gate and the response-binding acceptance, stacked on `integration/o1`), head `9365c1c0dcde0f0312e6532b0dc88a7a0ea46371`, and this repository's PR #70
+head `ba41861884c3efe37643ae68e2c49e57ce401979` as the pinned Engine.
 
-| Id | Requirement | SPEC | CODE | WIRED | PROVEN | Evidence and gap |
+| Id | Requirement | SPEC | CODE | WIRED | PROVEN | Evidence |
 |---|---|---|---|---|---|---|
-| 3d.1 | A separate protocol 2 cross-repository workflow, pinned to an exact Engine SHA | partial | **no** | no | no | the model exists on the Engine side; the bridge breaks on the Relay side: no workflow of `CIC_Relay` (`docgate`, `gate-selftest`, `manifest-check`, `mutation*`, `nightly`, `object-evidence`, `renovate`, `verify`) refers to the Engine binary, and no file other than documentation mentions `cic-primitive-eval`. |
-| 3d.2 | Legacy regression: protocol 1 unchanged | yes | yes (Go legacy reader untouched) | yes | yes in the Engine | `TestProtocol1StaysLegacy`; the legacy reader was not edited in this pass. **A "previous protocol 1 cross-repository gate" was not found** in the Relay `main`, in this repository or in the session transcripts; it is not assumed to exist. |
-| 3d.3 | Downgrade protection: every protocol change not allowed is refused | partial | partial | n/a | partial | Engine side: no fallback (a request naming another protocol never yields a verdict; pinned per side). The consumer-side rule (accept only protocol 2 in PoC mode, refuse a response of another protocol) is Relay code that does not exist yet. |
+| 3d.1 | A separate protocol 2 cross-repository workflow, pinned to an exact Engine SHA | yes | yes (`engine-cross-repo-v2.yml`, the 40-hex SHA of #70) | yes | yes | the job `evaluator-boundary-v2` is green on #240 `9365c1c`; the unmerged Engine commit is pinned by owner decision (the integration acceptance is a precondition of the merge) |
+| 3d.2 | Legacy regression: protocol 1 unchanged | yes | yes (the legacy gate and its `1501043` pin untouched) | yes | yes | the job `evaluator-boundary` is green on the same head |
+| 3d.3 | Downgrade protection and response binding, on the real Engine | yes | yes (`pkg/enginecli`, a client that speaks protocol 2 only) | yes | yes | `TestRealEngineV2ResponseBinding`: the unchanged answer accepted; the answer of another request refused; request digest, verdict digest, verdict content, path scheme, identity scheme, numeric profile, verdict schema version and a protocol downgrade each refused (13 cases, each measured to change the answer). 16 of 16 local, and the whole check list of #240 green: 16 successful, 1 skipped (the Rust shard placeholder) |
+
+A finding of this work: the Relay protocol 2 acceptance did not pass against `ba41861` at first (the key declaration was serialised as `Name`/`Type`, the
+Engine reads `name`/`type` case-exactly); fixed in #240. Not shown: that a verdict whose content and digest are both rewritten consistently is refused
+(by design the client proves integrity and binding, the semantics stay the Engine's).
 
 ## WP-3e: closing evidence
 
-Not closed. Open: 3c.4 (mutation), 3d.1 to 3d.3 (the Relay bridge), and the CI of the final head (kept in the PR description).
-The Wire V2 evidence kinds, the Relay client admission and the Wire V2 freeze are outside WP-3.
+Open: the final CI of the Engine PRs #71 and #72 (kept in their descriptions), and the Wire V2 evidence kinds, the Relay client admission and the Wire V2
+freeze, which are outside WP-3. Closed in this document: 3c.4 (the workspace-level mutation acceptance, above), and 3d.1 to 3d.3.
