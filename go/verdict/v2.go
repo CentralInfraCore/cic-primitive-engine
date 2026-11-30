@@ -16,10 +16,13 @@ import (
 // path scheme. It is a separate verdict contract; the verdict_schema_version 1 artifact (Verdict) is unchanged.
 const SchemaVersionV2 = 2
 
-// VerdictV2 is the protocol 2 verdict artifact: the five members of Verdict plus the path scheme.
+// VerdictV2 is the protocol 2 verdict artifact: the five members of Verdict plus the three identifiers that give its paths and
+// numbers their meaning (path scheme, element identity scheme, numeric profile), so that they sit inside the digested bytes.
 type VerdictV2 struct {
 	SchemaVersion         int64
 	PathScheme            string
+	IdentityScheme        string
+	NumericProfile        string
 	Object                plan.ObjectConformance
 	Fields                map[string]conformance.FieldVerdict
 	ConformancePlanDigest string
@@ -34,6 +37,10 @@ func EvaluateAndBuildV2(
 	cp plan.ConformancePlanV2,
 	profile elemid.Profile,
 ) (VerdictV2, *plan.Refusal, error) {
+	profileID := elemid.ProfileIDPoC
+	if profile != elemid.ProfilePoC {
+		return VerdictV2{}, &plan.Refusal{Code: plan.CodePlanInvalid, Detail: "protocol 2 evaluates under the PoC numeric profile only"}, nil
+	}
 	result, refusal := plan.EvaluateV2(intent, observed, obs, cp, profile)
 	if refusal != nil {
 		return VerdictV2{}, refusal, nil
@@ -49,7 +56,7 @@ func EvaluateAndBuildV2(
 	if want := plan.Aggregate(result.Fields); want != result.Object {
 		return VerdictV2{}, nil, inconsistent("$", fmt.Sprintf("object %s does not follow from fields (expected %s)", result.Object, want))
 	}
-	planDigest, err := digestprojection.ConformancePlanDigestV2(cp)
+	planDigest, err := digestprojection.ConformancePlanDigestV2(cp, profileID)
 	if err != nil {
 		return VerdictV2{}, nil, err
 	}
@@ -61,11 +68,11 @@ func EvaluateAndBuildV2(
 	for k, v := range result.Fields {
 		fields[k] = v
 	}
-	return VerdictV2{SchemaVersion: SchemaVersionV2, PathScheme: plan.PathScheme, Object: result.Object, Fields: fields,
+	return VerdictV2{SchemaVersion: SchemaVersionV2, PathScheme: plan.PathScheme, IdentityScheme: plan.IdentityScheme, NumericProfile: profileID, Object: result.Object, Fields: fields,
 		ConformancePlanDigest: planDigest, ObservationDigest: obsDigest}, nil, nil
 }
 
-// Value is the artifact as a value tree: exactly six keys.
+// Value is the artifact as a value tree: exactly eight keys.
 func (v VerdictV2) Value() map[string]interface{} {
 	paths := make([]string, 0, len(v.Fields))
 	for p := range v.Fields {
@@ -79,6 +86,8 @@ func (v VerdictV2) Value() map[string]interface{} {
 	return map[string]interface{}{
 		"verdict_schema_version":  v.SchemaVersion,
 		"path_scheme":             v.PathScheme,
+		"identity_scheme":         v.IdentityScheme,
+		"numeric_profile":         v.NumericProfile,
 		"object":                  string(v.Object),
 		"fields":                  fields,
 		"conformance_plan_digest": v.ConformancePlanDigest,

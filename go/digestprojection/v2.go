@@ -11,7 +11,7 @@ import (
 // plan digest of one scheme can never be taken for another's, and it keeps each collection's keys in the schema's DECLARED order
 // with their types (the order is part of the identity: [{name=..,zone=..}] differs from [{zone=..,name=..}]); scalars, collections
 // and elements are sorted byte-wise by path so the digest does not depend on how the plan was written.
-func PlanDigestProjectionV2(cp plan.ConformancePlanV2) map[string]interface{} {
+func PlanDigestProjectionV2(cp plan.ConformancePlanV2, profile string) map[string]interface{} {
 	scalars := append([]plan.FieldPlan(nil), cp.Scalars...)
 	sort.SliceStable(scalars, func(i, j int) bool { return scalars[i].Path < scalars[j].Path })
 	scalarEntries := make([]interface{}, len(scalars))
@@ -37,14 +37,16 @@ func PlanDigestProjectionV2(cp plan.ConformancePlanV2) map[string]interface{} {
 	return map[string]interface{}{
 		"path_scheme":     plan.PathScheme,
 		"identity_scheme": plan.IdentityScheme,
+		"numeric_profile": profile,
 		"scalars":         scalarEntries,
 		"collections":     collEntries,
 	}
 }
 
-// ConformancePlanDigestV2 is digest(canonical bytes of PlanDigestProjectionV2).
-func ConformancePlanDigestV2(cp plan.ConformancePlanV2) (string, error) {
-	b, err := canonical.ToCanonicalJSON(PlanDigestProjectionV2(cp))
+// ConformancePlanDigestV2 is digest(canonical bytes of PlanDigestProjectionV2): the scheme names and the numeric profile are inside
+// the digested bytes, so a verdict cannot be re-labelled with another scheme or profile without its plan digest changing.
+func ConformancePlanDigestV2(cp plan.ConformancePlanV2, profile string) (string, error) {
+	b, err := canonical.ToCanonicalJSON(PlanDigestProjectionV2(cp, profile))
 	if err != nil {
 		return "", err
 	}

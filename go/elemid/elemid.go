@@ -59,6 +59,9 @@ const (
 	ProfilePoC
 )
 
+// ProfileIDPoC is the identifier of the PoC numeric profile, carried in the plan digest and in the protocol 2 verdict.
+const ProfileIDPoC = "cic-poc-numeric/1"
+
 // PoCLimit is the largest magnitude of an integer under ProfilePoC.
 const PoCLimit int64 = 1<<53 - 1
 

@@ -127,13 +127,18 @@ func TestAConformantKeyedListGivesAVerdictV2(t *testing.T) {
 		t.Errorf("response identity %+v", r)
 	}
 	var v struct {
-		Version int               `json:"verdict_schema_version"`
-		Scheme  string            `json:"path_scheme"`
-		Object  string            `json:"object"`
-		Fields  map[string]string `json:"fields"`
+		Version  int               `json:"verdict_schema_version"`
+		Scheme   string            `json:"path_scheme"`
+		Identity string            `json:"identity_scheme"`
+		Profile  string            `json:"numeric_profile"`
+		Object   string            `json:"object"`
+		Fields   map[string]string `json:"fields"`
 	}
 	if err := json.Unmarshal(r.Verdict, &v); err != nil {
 		t.Fatal(err)
+	}
+	if v.Identity != "cic-elemid/1" || v.Profile != "cic-poc-numeric/1" {
+		t.Errorf("the verdict does not carry its identity scheme and numeric profile: %+v", v)
 	}
 	if v.Version != 2 || v.Scheme != "cic-path/1" || v.Object != "CONFORMANT" || v.Fields[`$.tags[{key="env"}].value`] != "CONFORMANT" || len(v.Fields) != 2 {
 		t.Errorf("verdict %+v", v)
