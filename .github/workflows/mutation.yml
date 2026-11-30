@@ -1,0 +1,126 @@
+---
+# Workspace-level mutation acceptance of the protocol 2 evaluator code (WP-3c.4).
+#
+# What it measures: every mutant of the files below, tested against the WHOLE workspace test suite (the engine crate's tests AND the
+# CLI vectors). An earlier run used the engine crate's tests only, so the CLI vectors, the only tests that compare digests and canonical
+# bytes, took no part, and cli/src/eval.rs and engine/src/digest_projection.rs were not mutated at all (docs/WP3-ACCEPTANCE.md).
+#
+# What it enforces: the unmutated baseline must pass (cargo-mutants exits 4 otherwise), every shard must have tested something, and the
+# shards together must have tested exactly the mutants that `cargo mutants --list` names for this scope, so a shard that silently
+# vanishes cannot pass. It does NOT fail on surviving mutants: they are classified by hand first (killed / survived / timeout /
+# unviable / equivalent), and a floor is a decision for after that classification.
+#
+# Trigger: a pull request that touches the evaluator code or this file, or by hand. A hand run needs this file on the ref it runs on.
+
+name: mutation
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mutation.yml"
+      - "engine/**"
+      - "cli/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The mutated scope: the protocol 2 identity, path, plan, verdict and digest-projection code, and the CLI front end.
+  MUTANT_FILES: >-
+    -f engine/src/pathtext.rs -f engine/src/elemid.rs -f engine/src/plan_v2.rs
+    -f engine/src/verdict_v2.rs -f engine/src/digest_projection.rs -f cli/src/eval.rs
+  SHARDS: 4
+
+jobs:
+  mutants:
+    name: mutants (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - name: Mutate this shard against the workspace tests
+        run: |
+          set +e
+          # shellcheck disable=SC2086
+          cargo mutants --workspace --test-workspace=true $MUTANT_FILES \
+            --shard "${{ matrix.shard }}/$SHARDS" -j 2 --output "$RUNNER_TEMP/out"
+          rc=$?
+          set -e
+          echo "cargo-mutants exit code: $rc"
+          # 0: all caught, 2: some missed, 3: some timed out. 1 (usage) and 4 (the baseline failed) are failures.
+          case "$rc" in 0|2|3) ;; *) exit "$rc" ;; esac
+          mkdir -p shard-out && cp -r "$RUNNER_TEMP"/out/mutants.out/. shard-out/
+      - name: The shard must have tested something
+        run: |
+          python3 - <<'PY'
+          import json
+          o = json.load(open("shard-out/outcomes.json"))["outcomes"]
+          base = [x for x in o if x["scenario"] == "Baseline"]
+          mut = [x for x in o if x["scenario"] != "Baseline"]
+          assert base and base[0]["summary"] == "Success", "no passing unmutated baseline"
+          assert mut, "the shard tested no mutant"
+          print(f"tested {len(mut)} mutants")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutants-shard-${{ matrix.shard }}
+          path: shard-out
+          if-no-files-found: error
+
+  complete:
+    name: complete (all mutants tested, summary)
+    needs: mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutants-shard-*
+          path: shards
+      - name: Every listed mutant was tested exactly once, and the outcomes are counted
+        run: |
+          # shellcheck disable=SC2086
+          cargo mutants --workspace $MUTANT_FILES --list > listed.txt
+          python3 - <<'PY'
+          import glob, json, collections
+          listed = [l for l in open("listed.txt").read().splitlines() if l.strip()]
+          tested, count = [], collections.Counter()
+          for f in sorted(glob.glob("shards/*/outcomes.json")):
+              for x in json.load(open(f))["outcomes"]:
+                  if x["scenario"] == "Baseline":
+                      continue
+                  tested.append(x["scenario"]["Mutant"]["name"])
+                  count[x["summary"]] += 1
+          assert len(tested) == len(set(tested)), "a mutant was tested more than once"
+          assert set(tested) == set(listed), (
+              f"listed {len(listed)} mutants, tested {len(tested)}; "
+              f"untested: {sorted(set(listed) - set(tested))[:5]}, unlisted: {sorted(set(tested) - set(listed))[:5]}")
+          lines = ["### Mutation acceptance (workspace tests in scope)", "", f"mutants tested: {len(tested)} of {len(listed)} listed", ""]
+          lines += [f"- {k}: {v}" for k, v in sorted(count.items())]
+          lines += ["", "Surviving mutants and timeouts are not a failure of this job: they are classified by hand (see docs/WP3-ACCEPTANCE.md)."]
+          open("summary.md", "w").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-summary
+          path: summary.md
