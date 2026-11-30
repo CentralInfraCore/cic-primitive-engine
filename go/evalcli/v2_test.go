@@ -229,3 +229,26 @@ func TestProtocol2RequestIsReadStrictly(t *testing.T) {
 		t.Fatalf("the good request was refused: %d", code)
 	}
 }
+
+// A request that names another protocol number never yields a verdict and never falls back to an evaluation under a protocol the request
+// did not name. The Go program speaks protocols 1 and 2, so a protocol 3 request and a protocol 1 request with a protocol 2 body reach
+// the legacy reader and are refused there (E_REQUEST_INVALID, exit 3); the Rust command, which speaks protocol 2 only, answers
+// E_PROTOCOL (exit 2) for the same bytes. Both refuse; the codes differ by design and are pinned on each side.
+func TestAnotherProtocolNumberIsRefusedWithoutAVerdict(t *testing.T) {
+	keys := []elemid.KeySpec{{Name: "key", Type: "string"}}
+	l := []interface{}{map[string]interface{}{"key": "env", "value": "prod"}}
+	good := requestV2(t, keys, l, l)
+	for name, req := range map[string]string{
+		"protocol 3":                        strings.Replace(good, `"protocol":2}`, `"protocol":3}`, 1),
+		"protocol 1 with a protocol 2 body": strings.Replace(good, `"protocol":2}`, `"protocol":1}`, 1),
+	} {
+		if req == good {
+			t.Errorf("%s: the case did not change the request", name)
+			continue
+		}
+		r, code := runV2Req(t, req)
+		if code != ExitRejected || r.Error == nil || r.Error.Code != CodeRequestInvalid || r.Verdict != nil {
+			t.Errorf("%s: exit %d error %+v, want exit %d %s and no verdict", name, code, r.Error, ExitRejected, CodeRequestInvalid)
+		}
+	}
+}

@@ -720,6 +720,87 @@
     "code": "E_REQUEST_INVALID",
     "side": ""
    }
+  },
+  {
+   "name": "strict-member-in-another-case",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"Intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "strict-repeated-member",
+   "request": "{\"protocol\":2,\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "strict-repeated-nested-member",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"zz\":1,\"zz\":2,\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "strict-undeclared-member",
+   "request": "{\"protocol\":2,\"extra\":1,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "strict-missing-observation",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "strict-missing-plan-member",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "contract-missing-path-scheme",
+   "request": "{\"protocol\":2,\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "contract-missing-identity-scheme",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "contract-missing-profile",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
   }
  ]
 }
