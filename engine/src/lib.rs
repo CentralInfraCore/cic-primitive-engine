@@ -225,6 +225,7 @@ pub mod digest_projection;
 pub mod elemid;
 pub mod error;
 pub mod materialized;
+pub mod pathtext;
 pub mod plan;
 pub mod reader;
 pub mod receipt;

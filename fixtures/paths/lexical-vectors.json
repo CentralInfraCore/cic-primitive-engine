@@ -1,0 +1,1001 @@
+{
+ "note": "Lexical cases of the Forms path corpus (ADR 0006, ADR 0005 path amendment), unchanged in meaning: the normative vectors of the path grammar. Source: cic-primitive-forms c183e76fdbf52788b257d48f7eda2d40c011c3b3 corpus/paths/vectors.yaml (sha256 fad3f217c5b167faf3dc8f067d20444e7c2045350456b3150a5335a7a84e3960); the schema-resolving kinds (path_of, path_resolve, path_stability) are not included.",
+ "cases": [
+  {
+   "id": "paths.parse-root",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$",
+   "expect": {
+    "segments": []
+   }
+  },
+  {
+   "id": "paths.parse-simple-field",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.enabled",
+   "expect": {
+    "segments": [
+     {
+      "field": "enabled"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-nested-fields",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.ip.addresses",
+   "expect": {
+    "segments": [
+     {
+      "field": "ip"
+     },
+     {
+      "field": "addresses"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-literal-dot-in-name",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.interface\\.name",
+   "expect": {
+    "segments": [
+     {
+      "field": "interface.name"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-backslash-in-name",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.weird\\\\name",
+   "expect": {
+    "segments": [
+     {
+      "field": "weird\\name"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-brackets-in-name",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.a\\[0\\]",
+   "expect": {
+    "segments": [
+     {
+      "field": "a[0]"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-selector-punctuation-in-name",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.a\\{b\\}\\=\\,",
+   "expect": {
+    "segments": [
+     {
+      "field": "a{b}=,"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-non-ascii-name",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.nëtz",
+   "expect": {
+    "segments": [
+     {
+      "field": "nëtz"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-field-named-value",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.value",
+   "expect": {
+    "segments": [
+     {
+      "field": "value"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-integer-key-item",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{vlan_id=100}].vlan_mode",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "integer",
+         "value": 100
+        },
+        "name": "vlan_id"
+       }
+      ]
+     },
+     {
+      "field": "vlan_mode"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-string-key-item",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"eth0.100\"}].ip.addresses",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "eth0.100"
+        },
+        "name": "name"
+       }
+      ]
+     },
+     {
+      "field": "ip"
+     },
+     {
+      "field": "addresses"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-composite-key-item",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.nics[{name=\"nic-0\",zone=\"eu\"}].subnet",
+   "expect": {
+    "segments": [
+     {
+      "field": "nics"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "nic-0"
+        },
+        "name": "name"
+       },
+       {
+        "key": {
+         "type": "string",
+         "value": "eu"
+        },
+        "name": "zone"
+       }
+      ]
+     },
+     {
+      "field": "subnet"
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-item-is-a-valid-path-end",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.nics[{name=\"nic-0\",zone=\"eu\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "nics"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "nic-0"
+        },
+        "name": "name"
+       },
+       {
+        "key": {
+         "type": "string",
+         "value": "eu"
+        },
+        "name": "zone"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-key-with-delimiters",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"a\\\"b,c=d}]\\\\\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "a\"b,c=d}]\\"
+        },
+        "name": "name"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-key-with-control-char",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"a\\nb\\u001f\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "a\nb\u001f"
+        },
+        "name": "name"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-key-non-ascii-literal",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"é\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "é"
+        },
+        "name": "name"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-key-empty-string",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": ""
+        },
+        "name": "name"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-integer-key-negative",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{vlan_id=-5}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "integer",
+         "value": -5
+        },
+        "name": "vlan_id"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-integer-key-zero",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{vlan_id=0}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "integer",
+         "value": 0
+        },
+        "name": "vlan_id"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-integer-key-int64-max",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{vlan_id=9223372036854775807}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "integer",
+         "value": 9223372036854775807
+        },
+        "name": "vlan_id"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-integer-key-int64-min",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{vlan_id=-9223372036854775808}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "integer",
+         "value": -9223372036854775808
+        },
+        "name": "vlan_id"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-item-choice-referenced-selector",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.vlans[{ref=\"cic:network:vlan-100\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "vlans"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "cic:network:vlan-100"
+        },
+        "name": "ref"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-string-looking-like-integer",
+   "kind": "path_parse",
+   "polarity": "positive",
+   "path": "$.logical_interfaces[{name=\"100\"}]",
+   "expect": {
+    "segments": [
+     {
+      "field": "logical_interfaces"
+     },
+     {
+      "item": [
+       {
+        "key": {
+         "type": "string",
+         "value": "100"
+        },
+        "name": "name"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "paths.parse-no-root",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": ".enabled",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 0
+   }
+  },
+  {
+   "id": "paths.parse-no-root-bare-name",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "enabled",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 0
+   }
+  },
+  {
+   "id": "paths.parse-empty-text",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 0
+   }
+  },
+  {
+   "id": "paths.parse-empty-name-trailing-dot",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a.",
+   "expect": {
+    "code": "PATH_EMPTY_NAME",
+    "offset": 4
+   }
+  },
+  {
+   "id": "paths.parse-empty-name-double-dot",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a..b",
+   "expect": {
+    "code": "PATH_EMPTY_NAME",
+    "offset": 4
+   }
+  },
+  {
+   "id": "paths.parse-empty-name-after-root",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.",
+   "expect": {
+    "code": "PATH_EMPTY_NAME",
+    "offset": 2
+   }
+  },
+  {
+   "id": "paths.parse-unknown-escape",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a\\x",
+   "expect": {
+    "code": "PATH_BAD_ESCAPE",
+    "offset": 3
+   }
+  },
+  {
+   "id": "paths.parse-trailing-backslash",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a\\",
+   "expect": {
+    "code": "PATH_BAD_ESCAPE",
+    "offset": 3
+   }
+  },
+  {
+   "id": "paths.parse-unescaped-bracket-in-name",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 3
+   }
+  },
+  {
+   "id": "paths.parse-unescaped-brace-in-name",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a{b",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 3
+   }
+  },
+  {
+   "id": "paths.parse-control-char-in-name",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.a\u0001b",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 3
+   }
+  },
+  {
+   "id": "paths.parse-index-selector",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[0]",
+   "expect": {
+    "code": "PATH_INDEX_SELECTOR",
+    "offset": 7
+   }
+  },
+  {
+   "id": "paths.parse-negative-index-selector",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[-1]",
+   "expect": {
+    "code": "PATH_INDEX_SELECTOR",
+    "offset": 7
+   }
+  },
+  {
+   "id": "paths.parse-selector-without-braces",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[vlan_id=100]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 8
+   }
+  },
+  {
+   "id": "paths.parse-selector-empty",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 9
+   }
+  },
+  {
+   "id": "paths.parse-selector-empty-name",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{=100}]",
+   "expect": {
+    "code": "PATH_EMPTY_NAME",
+    "offset": 9
+   }
+  },
+  {
+   "id": "paths.parse-selector-unclosed-bracket",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=100}",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 21
+   }
+  },
+  {
+   "id": "paths.parse-selector-unclosed-brace",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=100]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 20
+   }
+  },
+  {
+   "id": "paths.parse-selector-unquoted-string",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=eth0}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 27
+   }
+  },
+  {
+   "id": "paths.parse-selector-unterminated-string",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"eth0}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 34
+   }
+  },
+  {
+   "id": "paths.parse-selector-space-after-bracket",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[ {vlan_id=100}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 8
+   }
+  },
+  {
+   "id": "paths.parse-selector-space-after-equals",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id= 100}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-adjacent-items",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.nics[{name=\"a\",zone=\"b\"}][{name=\"a\",zone=\"b\"}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 27
+   }
+  },
+  {
+   "id": "paths.parse-selector-before-any-field",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$[{vlan_id=1}]",
+   "expect": {
+    "code": "PATH_SYNTAX",
+    "offset": 1
+   }
+  },
+  {
+   "id": "paths.parse-selector-duplicate-component",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.nics[{name=\"a\",name=\"b\"}]",
+   "expect": {
+    "code": "PATH_DUPLICATE_COMPONENT",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-bad-string-escape",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"a\\xb\"}]",
+   "expect": {
+    "code": "PATH_BAD_ESCAPE",
+    "offset": 29
+   }
+  },
+  {
+   "id": "paths.parse-selector-integer-leading-zero",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=007}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-integer-plus-sign",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=+7}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-integer-negative-zero",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=-0}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-integer-out-of-range",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.vlans[{vlan_id=9223372036854775808}]",
+   "expect": {
+    "code": "PATH_INTEGER_RANGE",
+    "offset": 17
+   }
+  },
+  {
+   "id": "paths.parse-selector-unicode-escape-of-printable",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"\\u0041\"}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 28
+   }
+  },
+  {
+   "id": "paths.parse-selector-uppercase-hex-escape",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"\\u001F\"}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 28
+   }
+  },
+  {
+   "id": "paths.parse-selector-long-escape-of-newline",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"\\u000a\"}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 28
+   }
+  },
+  {
+   "id": "paths.parse-selector-escaped-slash",
+   "kind": "path_parse",
+   "polarity": "negative",
+   "path": "$.logical_interfaces[{name=\"a\\/b\"}]",
+   "expect": {
+    "code": "PATH_NONCANONICAL",
+    "offset": 29
+   }
+  },
+  {
+   "id": "paths.format-root",
+   "kind": "path_format",
+   "polarity": "positive",
+   "segments": [],
+   "expect": {
+    "text": "$"
+   }
+  },
+  {
+   "id": "paths.format-escapes-name",
+   "kind": "path_format",
+   "polarity": "positive",
+   "segments": [
+    {
+     "field": "a.b"
+    },
+    {
+     "field": "c\\d"
+    }
+   ],
+   "expect": {
+    "text": "$.a\\.b.c\\\\d"
+   }
+  },
+  {
+   "id": "paths.format-escapes-selector-name",
+   "kind": "path_format",
+   "polarity": "positive",
+   "segments": [
+    {
+     "field": "l"
+    },
+    {
+     "item": [
+      {
+       "key": {
+        "type": "string",
+        "value": "x"
+       },
+       "name": "k=1"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "text": "$.l[{k\\=1=\"x\"}]"
+   }
+  },
+  {
+   "id": "paths.format-canonical-string",
+   "kind": "path_format",
+   "polarity": "positive",
+   "segments": [
+    {
+     "field": "l"
+    },
+    {
+     "item": [
+      {
+       "key": {
+        "type": "string",
+        "value": "q\"\\\n"
+       },
+       "name": "name"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "text": "$.l[{name=\"q\\\"\\\\\\n\"}]"
+   }
+  },
+  {
+   "id": "paths.format-composite-order-as-given",
+   "kind": "path_format",
+   "polarity": "positive",
+   "segments": [
+    {
+     "field": "nics"
+    },
+    {
+     "item": [
+      {
+       "key": {
+        "type": "string",
+        "value": "nic-0"
+       },
+       "name": "name"
+      },
+      {
+       "key": {
+        "type": "string",
+        "value": "eu"
+       },
+       "name": "zone"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "text": "$.nics[{name=\"nic-0\",zone=\"eu\"}]"
+   }
+  },
+  {
+   "id": "paths.format-empty-field-name",
+   "kind": "path_format",
+   "polarity": "negative",
+   "segments": [
+    {
+     "field": ""
+    }
+   ],
+   "expect": {
+    "code": "PATH_EMPTY_NAME"
+   }
+  },
+  {
+   "id": "paths.format-control-char-in-name",
+   "kind": "path_format",
+   "polarity": "negative",
+   "segments": [
+    {
+     "field": "a\nb"
+    }
+   ],
+   "expect": {
+    "code": "PATH_SYNTAX"
+   }
+  },
+  {
+   "id": "paths.format-boolean-key",
+   "kind": "path_format",
+   "polarity": "negative",
+   "segments": [
+    {
+     "field": "flags"
+    },
+    {
+     "item": [
+      {
+       "key": {
+        "type": "boolean",
+        "value": true
+       },
+       "name": "on"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "code": "PATH_KEY_UNSUPPORTED"
+   }
+  },
+  {
+   "id": "paths.format-integer-key-out-of-range",
+   "kind": "path_format",
+   "polarity": "negative",
+   "segments": [
+    {
+     "field": "vlans"
+    },
+    {
+     "item": [
+      {
+       "key": {
+        "type": "integer",
+        "value": 9223372036854775808
+       },
+       "name": "vlan_id"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "code": "PATH_INTEGER_RANGE"
+   }
+  }
+ ]
+}
