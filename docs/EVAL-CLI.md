@@ -38,8 +38,8 @@ the digests, determinism, the byte-binding of the request digest, the limit boun
 
 ## Protocol 2 (WP-3 draft: `cic-path/1` and `cic-elemid/1`)
 
-Status: implemented in Go (`go/evalcli/v2.go`, `go/plan/plan_v2.go`, `go/verdict/v2.go`); **not** in Rust (the Rust peer has the identity
-and the path text, not the evaluation); **not** the Wire V2 freeze (capability, `authored_absent`, `schema_default`, `expected_keys`
+Status: implemented in Go (`go/evalcli/v2.go`, `go/plan/plan_v2.go`, `go/verdict/v2.go`); **not** fully in Rust (the Rust peer has the identity, the path text and the plan evaluation `engine/src/plan_v2.rs`, checked on the same
+seven pairs; it has no verdict v2, no digest projection and no CLI); **not** the Wire V2 freeze (capability, `authored_absent`, `schema_default`, `expected_keys`
 are not carried yet and stay under review). The legacy protocol 1 above is unchanged.
 
 Request: `{"protocol":2,"path_scheme":"cic-path/1","identity_scheme":"cic-elemid/1","profile":"cic-poc-numeric/1","intent":{...},

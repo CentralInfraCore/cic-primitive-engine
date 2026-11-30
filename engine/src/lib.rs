@@ -227,6 +227,7 @@ pub mod error;
 pub mod materialized;
 pub mod pathtext;
 pub mod plan;
+pub mod plan_v2;
 pub mod reader;
 pub mod receipt;
 pub mod schema_identity;

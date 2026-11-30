@@ -1,7 +1,7 @@
 # Element identity of a keyed list: `cic-elemid/1`
 
 Status: **library level implemented** (`go/elemid`, `engine/src/elemid.rs`, shared vectors `fixtures/elemid/`); **the Go evaluation path
-is implemented** (protocol 2, `docs/EVAL-CLI.md`: `plan.EvaluateV2`, verdict v2, the CLI); **the Rust evaluation path is not.** The legacy
+is implemented** (protocol 2, `docs/EVAL-CLI.md`: `plan.EvaluateV2`, verdict v2, the CLI); **the Rust plan evaluation is implemented as a library (`engine/src/plan_v2.rs`; no Rust verdict v2, digest projection or CLI).** The legacy
 identity (`collection::ElementKey`, protocol 1) is unchanged.
 
 ## Why
@@ -40,4 +40,4 @@ reproduction, not eligible for the PoC); protocol 2 means `cic-path/1` and `cic-
 is refused; there is no fallback to the legacy.
 
 ## Not covered
-`item_choice` (a key per case), `set` and `atomic` topologies; the Rust plan/verdict evaluation; the Wire V2 evidence kinds. The integer range of the general identity model is not fixed here: `cic-poc-numeric/1` is a restriction of the PoC.
+`item_choice` (a key per case), `set` and `atomic` topologies; the Rust verdict v2 and digest projections; the Wire V2 evidence kinds. The integer range of the general identity model is not fixed here: `cic-poc-numeric/1` is a restriction of the PoC.

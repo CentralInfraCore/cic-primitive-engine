@@ -122,7 +122,7 @@ impl ConsumedField {
     /// Builds the entry for `coverage`, cloning `observed_value` only for
     /// `Coverage::Observed` and discarding it otherwise (F5's value-presence
     /// rule, enforced at the one place a runtime coverage enters this type).
-    fn from_coverage(coverage: Coverage, observed_value: &Value) -> Self {
+    pub(crate) fn from_coverage(coverage: Coverage, observed_value: &Value) -> Self {
         match coverage {
             Coverage::Observed => ConsumedField::Observed(observed_value.clone()),
             Coverage::Absent => ConsumedField::Absent,
