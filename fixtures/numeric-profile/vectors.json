@@ -1,6 +1,6 @@
 {
  "contract": "cic-poc-numeric/1",
- "note": "Normative corpus of the PoC numeric profile: a number token is accepted if and only if it is written 0 or -?[1-9][0-9]* and its magnitude is at most 2^53-1 (9007199254740991). The corpus holds the ORIGINAL tokens as text; no case may be pre-converted to a float. `tokens`: one token, put in each of `wrappers` at `$T`: the answer is the same wherever the token stands. `raw`: whole raw JSON texts (number-like text inside a string is not a number). `no_panic`: malformed texts the check must survive (its answer is not part of the contract).",
+ "note": "Normative corpus of the PoC numeric profile: a number token is accepted if and only if it is written 0 or -?[1-9][0-9]* and its magnitude is at most 2^53-1 (9007199254740991). The corpus holds the ORIGINAL tokens as text; no case may be pre-converted to a float. `tokens`: one token, put in each of `wrappers` at `$T`: the answer is the same wherever the token stands. `raw`: whole raw JSON texts (number-like text inside a string is not a number). `no_panic`: malformed texts the check must survive (its answer is not part of the contract). `wrappers_yaml`: the same, for a reader of block-style YAML (the Forms library); the Engine's own tests read `wrappers`.",
  "limit": 9007199254740991,
  "wrappers": [
   "$T",
@@ -365,5 +365,11 @@
    "raw": "7",
    "note": "a bare integer at the end of the text"
   }
+ ],
+ "wrappers_yaml": [
+  "$T\n",
+  "n: $T\n",
+  "- $T\n",
+  "a:\n  s: x\n  l:\n    - 1\n    - $T\n"
  ]
 }
