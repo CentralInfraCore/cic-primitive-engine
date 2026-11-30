@@ -105,6 +105,9 @@ func runV2(raw []byte, base responseWire, out ioWriter) int {
 		resp.Error = &errorWire{Code: code, Message: msg, Side: side}
 		return writeAny(out, resp, exit)
 	}
+	if err := checkShape(raw); err != nil {
+		return reject(CodeRequestInvalid, err.Error(), "", ExitRejected)
+	}
 	var rq requestWireV2
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()

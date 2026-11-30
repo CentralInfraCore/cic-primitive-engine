@@ -198,3 +198,34 @@ func TestProtocol1StaysLegacy(t *testing.T) {
 		t.Fatalf("protocol 1 changed: exit %d %+v", code, r.Protocol)
 	}
 }
+
+// The request is read strictly: the same bytes mean one thing (member names are case-exact, a repeated member and an undeclared member
+// are refused, every declared member is required); this is also what the Rust command does, so the two read a request alike.
+func TestProtocol2RequestIsReadStrictly(t *testing.T) {
+	keys := []elemid.KeySpec{{Name: "key", Type: "string"}}
+	l := []interface{}{map[string]interface{}{"key": "env", "value": "prod"}}
+	good := requestV2(t, keys, l, l)
+	cases := map[string]string{
+		"a member in another case":                           strings.Replace(good, `"keys":[{"name"`, `"Keys":[{"name"`, 1),
+		"a key declaration in another case":                  strings.Replace(good, `"name":"key"`, `"Name":"key"`, 1),
+		"a repeated member":                                  strings.Replace(good, `"protocol":2}`, `"protocol":2,"protocol":2}`, 1),
+		"a repeated nested member":                           strings.Replace(good, `"name":"key"`, `"name":"key","name":"key"`, 1),
+		"an undeclared member":                               strings.Replace(good, `"protocol":2}`, `"protocol":2,"extra":1}`, 1),
+		"a missing observation":                              strings.Replace(good, `"observation":`, `"observations":`, 1),
+		"no schemes (a missing member is not a wrong value)": `{"protocol":2,"intent":{},"observed":{},"observation":[],"plan":{"scalars":[],"collections":[]}}`,
+		"a missing plan member":                              strings.Replace(good, `,"scalars":[]`, ``, 1),
+	}
+	for name, req := range cases {
+		if req == good {
+			t.Errorf("%s: the case did not change the request (the replacement matched nothing)", name)
+			continue
+		}
+		r, code := runV2Req(t, req)
+		if code != ExitRejected || r.Error == nil || r.Error.Code != CodeRequestInvalid || r.Verdict != nil {
+			t.Errorf("%s: exit %d %+v", name, code, r.Error)
+		}
+	}
+	if _, code := runV2Req(t, good); code != ExitOK {
+		t.Fatalf("the good request was refused: %d", code)
+	}
+}
