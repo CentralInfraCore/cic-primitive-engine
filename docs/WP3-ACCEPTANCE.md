@@ -50,6 +50,20 @@ passing. The earlier run (255 mutants, engine crate tests only) did not mutate `
 above. A timeout is not counted as killed: the loop-step mutants that ended in the harness timeout are now failed assertions (the calls run under a
 deadline). Not shown: whether the Go program of the Engine, which is not mutated here, holds its peer's invariants to the same degree.
 
+### CI-measured on the unified acceptance head, and the check of the three equivalents (2026-12-02)
+
+**Measured.** Head `109d3e2b57b7b21bef3c5e29e2f2335e422b9860` (`integration/wp3-acceptance`: #70 `ba41861`, plus #71 `205ee0a` and #72 `c9a30c5` as ordinary merges; `engine/src` is byte-identical to #70). The `mutation` workflow, two successful runs on that exact head (46958422021 by dispatch, 46958056292 by pull_request; check-runs `headSha` equal to the head): **355 of 355 mutants tested, 324 caught, 3 missed, 0 timeout, 28 unviable.** The missed and timeout lists are identical across the two runs. The `gate` (46958413540) and `docgate` (46958056368) are green on the same head. The figure above (`bb772cc`) was a local measurement; this one is the CI measurement, on one head that carries both the workflow and the corrected tests. Commits after `109d3e2` on this branch change documents only.
+
+**The three survivors, checked against the code (not against this document).**
+
+| Survivor | Result of the check |
+|---|---|
+| `elemid.rs:136` delete `(_, Value::Null)` in `component` | Equivalent. After the early returns, the arms are `(String, Str)`, `(Integer, Int)`, `(Integer, BigInt)` and `_ => KEY_TYPE`. A `Null` matches no arm but the wildcard, which returns the same code `KEY_TYPE`. Same result for every input. |
+| `pathtext.rs:211` guard `*c == '+' \|\| *c == '-' \|\| digit(*c)` replaced by `true` in `value` | Equivalent. For a first character outside the guard, the numeric branch sets `start = i`, reads no sign, advances over no digit (`digit(r[i])` is false), and returns `SYNTAX` at `start`; the arm `Some(_)` returns `SYNTAX` at `i`. Same code, same offset, for every input. |
+| `verdict_v2.rs:136` `\|\|` to `&&` in the consistency guard of `evaluate_and_build_v2` | **Not equivalent in the strict sense; unreachable by construction.** `fields` and `consumed` are written only in `plan_v2::classify`, under the same key (`path.to_string()`), and are never removed from. Their key sets are therefore always equal, so neither operand of the guard can be true and the two operators give the same result on every reachable state. The guard is a defence against a later refactor; no input of the public function can reach it. A test that kills this mutant needs the check separated into a function that takes an inconsistent result (a refactor, not made here). |
+
+This verifies the classification written above; it does not change it. It is a reading of the code, not an exhaustive differential run over the mutants.
+
 ## WP-3d: Relay cross-repository acceptance
 
 **Correction.** The first version of this section read `CentralInfraCore/CIC_Relay` `main` at `86ea1ab`, which predates the integration; the work lives on
