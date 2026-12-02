@@ -371,3 +371,75 @@ pub fn run() -> u8 {
     }
     exit
 }
+
+#[cfg(test)]
+mod numeric_profile_tests {
+    //! The PoC numeric profile (`cic-poc-numeric/1`) on its normative corpus, `fixtures/numeric-profile/vectors.json`: the original tokens,
+    //! each inside every wrapper, whole raw texts, and malformed texts that the check must survive. The Forms library applies the same file.
+    use super::profile_ok;
+    use std::{sync::mpsc, thread, time::Duration};
+
+    /// `profile_ok` on `text`, with a deadline: a check that does not terminate is a failed assertion here, not a hang that only the
+    /// mutation harness's own timeout would notice (a mutant of a loop step makes the scan stand still).
+    fn answer(text: &str) -> bool {
+        let (tx, rx) = mpsc::channel();
+        let owned = text.to_string();
+        thread::spawn(move || {
+            let _ = tx.send(profile_ok(&owned));
+        });
+        rx.recv_timeout(Duration::from_secs(5))
+            .unwrap_or_else(|_| panic!("profile_ok did not terminate on {text:?}"))
+    }
+
+    fn corpus() -> serde_json::Value {
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/numeric-profile/vectors.json"
+        ))
+        .expect("the numeric profile corpus");
+        serde_json::from_str(&raw).expect("json")
+    }
+
+    #[test]
+    fn every_token_in_every_wrapper() {
+        let doc = corpus();
+        assert_eq!(doc["contract"], "cic-poc-numeric/1");
+        assert_eq!(doc["limit"], 9_007_199_254_740_991_u64);
+        let wrappers = doc["wrappers"].as_array().unwrap();
+        let tokens = doc["tokens"].as_array().unwrap();
+        assert!(
+            wrappers.len() >= 4 && tokens.len() >= 30,
+            "a thin corpus passes trivially"
+        );
+        for t in tokens {
+            let (id, token) = (t["id"].as_str().unwrap(), t["token"].as_str().unwrap());
+            let want = t["expect"] == "accept";
+            for w in wrappers {
+                let text = w.as_str().unwrap().replace("$T", token);
+                assert_eq!(answer(&text), want, "{id}: {token:?} inside {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn whole_raw_texts() {
+        let doc = corpus();
+        let raws = doc["raw"].as_array().unwrap();
+        assert!(raws.len() >= 15);
+        for r in raws {
+            let (id, text) = (r["id"].as_str().unwrap(), r["raw"].as_str().unwrap());
+            assert_eq!(answer(text), r["expect"] == "accept", "{id}: {text:?}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_text_never_panics() {
+        let doc = corpus();
+        let cases = doc["no_panic"].as_array().unwrap();
+        assert!(cases.len() >= 8);
+        for c in cases {
+            // only the survival is part of the contract: a panic fails the test, whatever the answer
+            let _ = answer(c["raw"].as_str().unwrap());
+        }
+    }
+}
