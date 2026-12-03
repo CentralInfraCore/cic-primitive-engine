@@ -1,0 +1,248 @@
+[
+ {
+  "id": "V01",
+  "description": "integer key declared; intent 100, observed the STRING 100",
+  "keys": [
+   {
+    "name": "key",
+    "type": "integer"
+   }
+  ],
+  "intent": [
+   {
+    "key": 100,
+    "value": "x"
+   }
+  ],
+  "observed": [
+   {
+    "key": "100",
+    "value": "x"
+   }
+  ],
+  "contract_expects": "refused PATH_KEY_TYPE (observed side)",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=100}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_TYPE",
+    "side": "observed"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=100}].value"
+  ]
+ },
+ {
+  "id": "V02",
+  "description": "composite injection: the two elements are DIFFERENT identities",
+  "keys": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "zone",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "name": "a",
+    "zone": "b,zone=c",
+    "value": "x"
+   }
+  ],
+  "observed": [
+   {
+    "name": "a,zone=b",
+    "zone": "c",
+    "value": "x"
+   }
+  ],
+  "contract_expects": "not CONFORMANT (the elements do not correspond)",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{name=a,zone=b,zone=c}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "not_conformant": true
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value",
+   "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value"
+  ]
+ },
+ {
+  "id": "V03",
+  "description": "duplicate identity on the OBSERVED side only",
+  "keys": [
+   {
+    "name": "key",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "key": "env",
+    "value": "a"
+   }
+  ],
+  "observed": [
+   {
+    "key": "env",
+    "value": "a"
+   },
+   {
+    "key": "env",
+    "value": "b"
+   }
+  ],
+  "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "observed"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
+ },
+ {
+  "id": "V04",
+  "description": "duplicate on the INTENT side, order a,b vs observed b",
+  "keys": [
+   {
+    "name": "key",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "key": "env",
+    "value": "a"
+   },
+   {
+    "key": "env",
+    "value": "b"
+   }
+  ],
+  "observed": [
+   {
+    "key": "env",
+    "value": "b"
+   }
+  ],
+  "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
+  "legacy_engine_protocol_1_measured": "DRIFT {\"/tags/{key=env}/value\": \"DRIFT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "intent"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
+ },
+ {
+  "id": "V05",
+  "description": "the same duplicate, order b,a: the same refusal",
+  "keys": [
+   {
+    "name": "key",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "key": "env",
+    "value": "b"
+   },
+   {
+    "key": "env",
+    "value": "a"
+   }
+  ],
+  "observed": [
+   {
+    "key": "env",
+    "value": "b"
+   }
+  ],
+  "contract_expects": "refused PATH_DUPLICATE_IDENTITY",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=env}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_DUPLICATE_IDENTITY",
+    "side": "intent"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"env\"}].value"
+  ]
+ },
+ {
+  "id": "V06",
+  "description": "a null key on the intent side",
+  "keys": [
+   {
+    "name": "key",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "key": null,
+    "value": "x"
+   }
+  ],
+  "observed": [
+   {
+    "key": "<nil>",
+    "value": "x"
+   }
+  ],
+  "contract_expects": "refused PATH_KEY_TYPE (intent side)",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_TYPE",
+    "side": "intent"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"<nil>\"}].value"
+  ]
+ },
+ {
+  "id": "V07",
+  "description": "string key '<nil>' vs a missing key",
+  "keys": [
+   {
+    "name": "key",
+    "type": "string"
+   }
+  ],
+  "intent": [
+   {
+    "value": "x"
+   }
+  ],
+  "observed": [
+   {
+    "key": "<nil>",
+    "value": "x"
+   }
+  ],
+  "contract_expects": "refused PATH_KEY_MISSING (intent side)",
+  "legacy_engine_protocol_1_measured": "CONFORMANT {\"/tags/{key=<nil>}/value\": \"CONFORMANT\"}",
+  "protocol2_expect": {
+   "refusal": {
+    "code": "PATH_KEY_MISSING",
+    "side": "intent"
+   }
+  },
+  "protocol2_observation_paths": [
+   "$.tags[{key=\"<nil>\"}].value"
+  ]
+ }
+]

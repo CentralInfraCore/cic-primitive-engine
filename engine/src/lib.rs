@@ -222,13 +222,17 @@ pub mod canonical;
 pub mod collection;
 pub mod conformance;
 pub mod digest_projection;
+pub mod elemid;
 pub mod error;
 pub mod materialized;
+pub mod pathtext;
 pub mod plan;
+pub mod plan_v2;
 pub mod reader;
 pub mod receipt;
 pub mod schema_identity;
 pub mod verdict;
+pub mod verdict_v2;
 
 pub use canonical::{digest, to_canonical_json};
 pub use collection::{Collection, CollectionTopology};
