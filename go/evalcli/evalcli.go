@@ -1,0 +1,291 @@
+// Package evalcli is the process boundary of the Go evaluator: a thin adapter that reads one request, calls the existing
+// verdict.EvaluateAndBuild and writes one response. It adds NO semantics of its own: every comparison, coverage rule and verdict
+// comes from go/plan, go/conformance, go/materialized and go/verdict, so there is no second implementation behind the command line.
+//
+// # Protocol cic-engine-eval/1
+//
+// The request is one JSON document on standard input, in the wire form of the differential verdict vectors
+// (conformance/differential/verdict/*/input.json) plus a protocol number:
+//
+//	{"protocol":1,"intent":{…},"observed":{…},"observation":[{"path":…,"coverage":…}],"plan":{"scalars":[…],"collections":[…]}}
+//
+// The response is one JSON document on standard output. Success:
+//
+//	{"protocol":1,"engine":{"name":…,"version":…,"source":…},"request_digest":"sha256:…","verdict":<canonical verdict>,
+//	 "verdict_digest":"sha256:…"}
+//
+// request_digest is the digest of the exact request bytes, verdict_digest the digest of the verdict's canonical bytes, which are
+// embedded unchanged, so a caller binds the verdict to the input it sent and re-derives both without trusting this program.
+// Rejection:
+//
+//	{"protocol":1,"engine":{…},"request_digest":"sha256:…","error":{"code":…,"message":…}}
+//
+// Exit codes: 0 a verdict was written (a DRIFT verdict is still 0); 2 usage or protocol mismatch; 3 the request was rejected; 4 an
+// internal failure. The request is bounded (Options.MaxRequestBytes); the program has no network, file or environment input.
+package evalcli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"runtime/debug"
+
+	"github.com/CentralInfraCore/cic-primitive-engine/go/collection"
+	"github.com/CentralInfraCore/cic-primitive-engine/go/conformance"
+	"github.com/CentralInfraCore/cic-primitive-engine/go/materialized"
+	"github.com/CentralInfraCore/cic-primitive-engine/go/plan"
+	"github.com/CentralInfraCore/cic-primitive-engine/go/verdict"
+)
+
+// Protocol is the wire protocol number this program speaks.
+const Protocol = 1
+
+// DefaultMaxRequestBytes bounds the request when the caller names no other limit.
+const DefaultMaxRequestBytes = 4 << 20
+
+// Exit codes of the command.
+const (
+	// ExitOK: a verdict was written.
+	ExitOK = 0
+	// ExitUsage: a usage error or a protocol mismatch.
+	ExitUsage = 2
+	// ExitRejected: the request was rejected.
+	ExitRejected = 3
+	// ExitInternal: an internal failure.
+	ExitInternal = 4
+)
+
+// Rejection codes of this adapter (the engine's own codes, such as E_INCONSISTENT_VERDICT, pass through unchanged).
+const (
+	// CodeProtocol: the request names another protocol number.
+	CodeProtocol = "E_PROTOCOL"
+	// CodeRequestTooLarge: the request exceeds the limit.
+	CodeRequestTooLarge = "E_REQUEST_TOO_LARGE"
+	// CodeRequestInvalid: the request is not the documented document.
+	CodeRequestInvalid = "E_REQUEST_INVALID"
+	// CodePlanInvalid: the plan is malformed.
+	CodePlanInvalid = "E_PLAN_INVALID"
+	// CodeInternal: the evaluator failed unexpectedly.
+	CodeInternal = "E_INTERNAL"
+)
+
+// Options configure one run.
+type Options struct {
+	// MaxRequestBytes bounds the request; 0 means DefaultMaxRequestBytes.
+	MaxRequestBytes int64
+}
+
+// Identity names this program in every response.
+type Identity struct {
+	// Name is the program name.
+	Name string `json:"name"`
+	// Version is the adapter version.
+	Version string `json:"version"`
+	// Source is the VCS revision the binary was built from ("unknown" if the build carries none).
+	Source string `json:"source"`
+}
+
+// Self is the identity of this program.
+func Self() Identity {
+	src := "unknown"
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			if s.Key == "vcs.revision" && s.Value != "" {
+				src = s.Value
+			}
+		}
+	}
+	return Identity{Name: "cic-primitive-eval", Version: "0.1.0", Source: src}
+}
+
+// fieldPlanWire is one planned path and how it is compared.
+type fieldPlanWire struct {
+	Path    string `json:"path"`
+	Compare string `json:"compare"`
+}
+
+// requestWire is the request document.
+type requestWire struct {
+	Protocol    int                    `json:"protocol"`
+	Intent      map[string]interface{} `json:"intent"`
+	Observed    map[string]interface{} `json:"observed"`
+	Observation []struct {
+		Path     string `json:"path"`
+		Coverage string `json:"coverage"`
+	} `json:"observation"`
+	Plan struct {
+		Scalars     []fieldPlanWire `json:"scalars"`
+		Collections []struct {
+			Path     string          `json:"path"`
+			Topology string          `json:"topology"`
+			Keys     []string        `json:"keys"`
+			Elements []fieldPlanWire `json:"elements"`
+		} `json:"collections"`
+	} `json:"plan"`
+}
+
+// responseWire is the response document.
+type responseWire struct {
+	Protocol      int             `json:"protocol"`
+	Engine        Identity        `json:"engine"`
+	RequestDigest string          `json:"request_digest"`
+	Verdict       json.RawMessage `json:"verdict,omitempty"`
+	VerdictDigest string          `json:"verdict_digest,omitempty"`
+	Error         *errorWire      `json:"error,omitempty"`
+}
+
+// errorWire is the rejection carried by a response.
+type errorWire struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// digestOf is the sha256:<hex> of bytes.
+func digestOf(b []byte) string {
+	s := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(s[:])
+}
+
+// materialize wraps a wire object into a MaterializedObject whose key set is its own: every field authored (intent) or carrying
+// the coverage the observation names (observed), exactly as the differential vectors do.
+func materialize(v map[string]interface{}, evidenceOf func(key string, val interface{}) materialized.FieldEvidence) (materialized.MaterializedObject, error) {
+	fields := make(map[string]materialized.MaterializedField, len(v))
+	keys := make(map[string]struct{}, len(v))
+	for k, val := range v {
+		keys[k] = struct{}{}
+		fields[k] = materialized.MaterializedField{Capability: materialized.CapabilityImplemented, Evidence: evidenceOf(k, val)}
+	}
+	return materialized.NewMaterializedObject(fields, keys)
+}
+
+// build turns a decoded request into the inputs of verdict.EvaluateAndBuild.
+func build(rq *requestWire) (plan.ConformancePlan, materialized.MaterializedObject, materialized.MaterializedObject, *conformance.Observation, error) {
+	obs := conformance.NewObservation()
+	for _, o := range rq.Observation {
+		obs.Set(o.Path, conformance.Coverage(o.Coverage))
+	}
+	toPlan := func(fp fieldPlanWire) plan.FieldPlan {
+		return plan.FieldPlan{Path: fp.Path, Compare: conformance.CompareType(fp.Compare)}
+	}
+	scalars := make([]plan.FieldPlan, len(rq.Plan.Scalars))
+	for i, fp := range rq.Plan.Scalars {
+		scalars[i] = toPlan(fp)
+	}
+	collections := make([]plan.CollectionPlan, len(rq.Plan.Collections))
+	for i, c := range rq.Plan.Collections {
+		els := make([]plan.FieldPlan, len(c.Elements))
+		for j, fp := range c.Elements {
+			els[j] = toPlan(fp)
+		}
+		collections[i] = plan.CollectionPlan{Path: c.Path,
+			Collection: collection.Collection{Topology: collection.CollectionTopology(c.Topology), Keys: c.Keys}, Elements: els}
+	}
+	intent, err := materialize(rq.Intent, func(_ string, val interface{}) materialized.FieldEvidence {
+		return materialized.NewIntentFieldEvidence(materialized.NewAuthoredIntentEvidence(val, true))
+	})
+	if err != nil {
+		return plan.ConformancePlan{}, materialized.MaterializedObject{}, materialized.MaterializedObject{}, nil, err
+	}
+	observed, err := materialize(rq.Observed, func(k string, val interface{}) materialized.FieldEvidence {
+		if _, isContainer := val.([]interface{}); isContainer {
+			return materialized.NewObservationFieldEvidence(conformance.CoverageObserved, val)
+		}
+		return materialized.NewObservationFieldEvidence(obs.Coverage("/"+k), val)
+	})
+	return plan.ConformancePlan{Scalars: scalars, Collections: collections}, intent, observed, obs, err
+}
+
+// evaluate runs the engine on a decoded request; a malformed plan panics inside the engine and is reported as a rejection.
+func evaluate(rq *requestWire) (v verdict.Verdict, err error) {
+	cp, intent, observed, obs, err := build(rq)
+	if err != nil {
+		return verdict.Verdict{}, rejection{CodeRequestInvalid, err.Error()}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = rejection{CodePlanInvalid, fmt.Sprint(r)}
+		}
+	}()
+	return verdict.EvaluateAndBuild(intent, observed, obs, cp)
+}
+
+// rejection is an error with a protocol code.
+type rejection struct{ code, message string }
+
+// Error renders the rejection.
+func (r rejection) Error() string { return r.code + ": " + r.message }
+
+// Run reads one request from in, writes one response to out and returns the exit code.
+func Run(in io.Reader, out io.Writer, opts Options) int {
+	limit := opts.MaxRequestBytes
+	if limit <= 0 {
+		limit = DefaultMaxRequestBytes
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, limit+1))
+	resp := responseWire{Protocol: Protocol, Engine: Self(), RequestDigest: digestOf(raw)}
+	reject := func(code, msg string, exit int) int {
+		resp.Error = &errorWire{Code: code, Message: msg}
+		return write(out, resp, exit)
+	}
+	switch {
+	case err != nil:
+		return reject(CodeInternal, "reading the request: "+err.Error(), ExitInternal)
+	case int64(len(raw)) > limit:
+		resp.RequestDigest = "" // the whole request was not read, so no digest can bind it
+		return reject(CodeRequestTooLarge, fmt.Sprintf("the request exceeds %d bytes", limit), ExitRejected)
+	}
+	var rq requestWire
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	dec.UseNumber() // a number stays exactly as written: a float64 would make 2^53 and 2^53+1 the same value
+	if err := dec.Decode(&rq); err != nil {
+		return reject(CodeRequestInvalid, err.Error(), ExitRejected)
+	}
+	if dec.More() || dec.InputOffset() != int64(len(bytes.TrimRight(raw, " \t\r\n"))) {
+		return reject(CodeRequestInvalid, "trailing data after the request document", ExitRejected)
+	}
+	if rq.Protocol != Protocol {
+		return reject(CodeProtocol, fmt.Sprintf("the request speaks protocol %d, this program speaks %d", rq.Protocol, Protocol), ExitUsage)
+	}
+	if rq.Intent == nil || rq.Observed == nil {
+		return reject(CodeRequestInvalid, "intent and observed are required", ExitRejected)
+	}
+	v, err := evaluate(&rq)
+	if err != nil {
+		var rj rejection
+		var ve *verdict.Error
+		switch {
+		case errors.As(err, &rj):
+			return reject(rj.code, rj.message, ExitRejected)
+		case errors.As(err, &ve):
+			return reject(ve.Code, ve.Error(), ExitRejected)
+		}
+		return reject(CodeInternal, err.Error(), ExitInternal)
+	}
+	canon, err := v.CanonicalBytes()
+	if err != nil {
+		return reject(CodeInternal, err.Error(), ExitInternal)
+	}
+	resp.Verdict = canon
+	resp.VerdictDigest = digestOf(canon)
+	return write(out, resp, ExitOK)
+}
+
+// write encodes the response document and returns the exit code.
+func write(out io.Writer, resp responseWire, exit int) int {
+	// the embedded canonical verdict must reach the caller byte for byte: the default encoder would rewrite <, > and & inside it
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(resp); err != nil {
+		return ExitInternal
+	}
+	if _, err := out.Write(buf.Bytes()); err != nil {
+		return ExitInternal
+	}
+	return exit
+}
