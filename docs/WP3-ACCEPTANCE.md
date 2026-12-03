@@ -26,43 +26,62 @@ pull request description, because a file cannot contain the SHA of the commit th
 | 3c.5b | A response bound to another request, or with a wrong verdict digest, is refused | partial | **no, not in the Engine** | no | no | the Engine only emits `request_digest` and `verdict_digest`; checking them is the consumer's job (Relay, WP-3d). No Engine-side verifier of a protocol 2 response exists. |
 | 3c.6 | Numeric profile: positive and negative vectors, both sides | yes | yes | yes | yes | vectors `decimal`, `exp`, `big-observed`, `limit-ok`, `minus-zero` (shared); Go also pins both boundary values `+-(2^53-1)` and `0` in `TestProtocol2Refusals`. |
 
-## Mutation (3c.4): what was run and what it does not show
+## Mutation (3c.4): workspace-level, measured
 
-`cargo mutants` was run (in a container, before this pass; the untracked `mutants.out/` is its output): 255 mutants, **196 caught, 37
-missed, 6 timeout, 16 unviable**. Per file:
+`cargo mutants` over the six files of the protocol 2 evaluator code (`engine/src/{pathtext,elemid,plan_v2,verdict_v2,digest_projection}.rs`,
+`cli/src/eval.rs`), each mutant tested against the **whole workspace** test suite (the engine crate and the CLI vectors), the unmutated baseline
+passing. The earlier run (255 mutants, engine crate tests only) did not mutate `cli/src/eval.rs` and `digest_projection.rs` and ran no CLI vector.
 
-| file | caught | missed | timeout | unviable |
-|---|---|---|---|---|
-| `engine/src/pathtext.rs` | 143 | 18 | 6 | 7 |
-| `engine/src/elemid.rs` | 36 | 6 | 0 | 0 |
-| `engine/src/plan_v2.rs` | 17 | 4 | 0 | 5 |
-| `engine/src/verdict_v2.rs` | **0** | 9 | 0 | 4 |
+**First measurement (the Engine head `ba41861`, PR #71, CI and a local run agree on every mutant): 355 mutants, 280 killed, 34 survived, 13 timeout,
+28 non-viable.** Classification, then tests for what was a gap (PR #72; the production code is unchanged, only tests and fixtures were added):
 
-What the run does **not** cover: `cli/src/eval.rs` and `engine/src/digest_projection.rs` were not mutated at all. The run used the
-`cic-primitive-engine` crate's own tests only, so the CLI vectors (the only tests that compare digests and canonical bytes) did not take part.
+| Group | Survivors / timeouts | Classification | Test added |
+|---|---|---|---|
+| numeric profile (`profile_ok`, 2 survivors, 4 timeouts of loop steps) | gap | the profile was only tested through whole requests | `fixtures/numeric-profile/vectors.json` (original tokens, limits and their neighbours), `profile_ok` called directly under a deadline |
+| `elemid.rs` (6 survivors) | 5 gaps | the order between two different problems in one list; the one spelling of a string value | `engine/tests/elemid_phases.rs` |
+| | 1 equivalent | `delete match arm (_, Value::Null)` in `component`: the arm is subsumed by the final `_ => KEY_TYPE` arm | |
+| `plan_v2.rs` (3 survivors) | 3 gaps | each rule of `validate` was never broken alone; the observed root's evidence over the observation list was never put against a disagreeing list | `engine/tests/plan_v2_validate.rs`, `engine/tests/plan_v2_evidence.rs` |
+| `pathtext.rs` (18 survivors, 10 timeouts) | 27 gaps | U+0020 and the control-character boundary, the escapes b f r t, the `\u00xx` escape, the end of the text, an escaped name character | `engine/tests/pathtext_edges.rs` (every call under a deadline) |
+| | 1 equivalent | `match guard ... with true` in `value`: for any other first character the numeric branch returns PATH_SYNTAX at `start`, which is `i`: the same code and offset as the arm `Some(_)` | |
+| `eval.rs` (6 survivors, 3 timeouts of `profile_ok`) | 6 gaps | the request size limit was never tested at the limit | `the_request_size_limit_is_exact` (4 MiB - 1, 4 MiB, 4 MiB + 1, twice the limit) |
+| `verdict_v2.rs` (1 survivor) | 1 equivalent | `|| to &&` in the internal guard of `evaluate_and_build_v2`: the only writer of `fields` and `consumed` is `plan_v2::classify`, which inserts both under one key, so both sides of the guard are false together; the guard is a defence against a later refactor and cannot be reached by any input | |
 
-Measured by hand in this pass (a mutant applied to the source, then `cargo test -p cic-primitive-engine` and the CLI vector test):
-the five `verdict_v2.rs` mutants of `conformance_plan_digest_v2` (`Ok(String::new())`, `Ok("xyzzy")`) and `canonical_bytes`
-(`Ok(vec![])`, `Ok(vec![0])`, `Ok(vec![1])`) **survive the engine crate's tests and are killed by the CLI vectors**. They are therefore not
-"missed" in the sense of an untested rule; they were outside the run's test scope. The remaining 4 `verdict_v2.rs` survivors (lines 128, 135,
-136, 142) are the internal-invariant guards of `evaluate_and_build_v2` and are **not classified** (equivalent or a missing test is undecided).
-The 18 + 6 + 4 survivors of `pathtext.rs`, `elemid.rs` and `plan_v2.rs` are also **not classified**.
+**After (PR #72 head `bb772cc`): 355 mutants, 324 killed, 28 non-viable, 3 survived, 0 timeout.** The three survivors are the three equivalents
+above. A timeout is not counted as killed: the loop-step mutants that ended in the harness timeout are now failed assertions (the calls run under a
+deadline). Not shown: whether the Go program of the Engine, which is not mutated here, holds its peer's invariants to the same degree.
 
-Counts of killed, lived and not covered, as the closing report needs them: killed 196 (in the engine-crate scope) + 5 (shown by hand), lived 37 - 5 = 32
-unclassified, timeout 6, unviable 16, not covered: the whole of `cli/src/eval.rs` and `digest_projection.rs`. **3c.4 stays not proven**
-until the run is repeated with the workspace tests in scope and the survivors are classified.
+### CI-measured on the unified acceptance head, and the check of the three equivalents (2026-12-02)
+
+**Measured.** Head `109d3e2b57b7b21bef3c5e29e2f2335e422b9860` (`integration/wp3-acceptance`: #70 `ba41861`, plus #71 `205ee0a` and #72 `c9a30c5` as ordinary merges; `engine/src` is byte-identical to #70). The `mutation` workflow, two successful runs on that exact head (46958422021 by dispatch, 46958056292 by pull_request; check-runs `headSha` equal to the head): **355 of 355 mutants tested, 324 caught, 3 missed, 0 timeout, 28 unviable.** The missed and timeout lists are identical across the two runs. The `gate` (46958413540) and `docgate` (46958056368) are green on the same head. The figure above (`bb772cc`) was a local measurement; this one is the CI measurement, on one head that carries both the workflow and the corrected tests. Commits after `109d3e2` on this branch change documents only.
+
+**The three survivors, checked against the code (not against this document).**
+
+| Survivor | Result of the check |
+|---|---|
+| `elemid.rs:136` delete `(_, Value::Null)` in `component` | Equivalent. After the early returns, the arms are `(String, Str)`, `(Integer, Int)`, `(Integer, BigInt)` and `_ => KEY_TYPE`. A `Null` matches no arm but the wildcard, which returns the same code `KEY_TYPE`. Same result for every input. |
+| `pathtext.rs:211` guard `*c == '+' \|\| *c == '-' \|\| digit(*c)` replaced by `true` in `value` | Equivalent. For a first character outside the guard, the numeric branch sets `start = i`, reads no sign, advances over no digit (`digit(r[i])` is false), and returns `SYNTAX` at `start`; the arm `Some(_)` returns `SYNTAX` at `i`. Same code, same offset, for every input. |
+| `verdict_v2.rs:136` `\|\|` to `&&` in the consistency guard of `evaluate_and_build_v2` | **Not equivalent in the strict sense; unreachable by construction.** `fields` and `consumed` are written only in `plan_v2::classify`, under the same key (`path.to_string()`), and are never removed from. Their key sets are therefore always equal, so neither operand of the guard can be true and the two operators give the same result on every reachable state. The guard is a defence against a later refactor; no input of the public function can reach it. A test that kills this mutant needs the check separated into a function that takes an inconsistent result (a refactor, not made here). |
+
+This verifies the classification written above; it does not change it. It is a reading of the code, not an exhaustive differential run over the mutants.
 
 ## WP-3d: Relay cross-repository acceptance
 
-State read from `CentralInfraCore/CIC_Relay` `main` at `86ea1ab` (a fresh shallow clone):
+**Correction.** The first version of this section read `CentralInfraCore/CIC_Relay` `main` at `86ea1ab`, which predates the integration; the work lives on
+`integration/o1` (CIC_Relay PR #236, verified head `44ec7c6`). Read there, the bridge exists in large part. State below: CIC_Relay PR #240 (a protocol 2
+gate and the response-binding acceptance, stacked on `integration/o1`), head `9365c1c0dcde0f0312e6532b0dc88a7a0ea46371`, and this repository's PR #70
+head `ba41861884c3efe37643ae68e2c49e57ce401979` as the pinned Engine.
 
-| Id | Requirement | SPEC | CODE | WIRED | PROVEN | Evidence and gap |
+| Id | Requirement | SPEC | CODE | WIRED | PROVEN | Evidence |
 |---|---|---|---|---|---|---|
-| 3d.1 | A separate protocol 2 cross-repository workflow, pinned to an exact Engine SHA | partial | **no** | no | no | the model exists on the Engine side; the bridge breaks on the Relay side: no workflow of `CIC_Relay` (`docgate`, `gate-selftest`, `manifest-check`, `mutation*`, `nightly`, `object-evidence`, `renovate`, `verify`) refers to the Engine binary, and no file other than documentation mentions `cic-primitive-eval`. |
-| 3d.2 | Legacy regression: protocol 1 unchanged | yes | yes (Go legacy reader untouched) | yes | yes in the Engine | `TestProtocol1StaysLegacy`; the legacy reader was not edited in this pass. **A "previous protocol 1 cross-repository gate" was not found** in the Relay `main`, in this repository or in the session transcripts; it is not assumed to exist. |
-| 3d.3 | Downgrade protection: every protocol change not allowed is refused | partial | partial | n/a | partial | Engine side: no fallback (a request naming another protocol never yields a verdict; pinned per side). The consumer-side rule (accept only protocol 2 in PoC mode, refuse a response of another protocol) is Relay code that does not exist yet. |
+| 3d.1 | A separate protocol 2 cross-repository workflow, pinned to an exact Engine SHA | yes | yes (`engine-cross-repo-v2.yml`, the 40-hex SHA of #70) | yes | yes | the job `evaluator-boundary-v2` is green on #240 `9365c1c`; the unmerged Engine commit is pinned by owner decision (the integration acceptance is a precondition of the merge) |
+| 3d.2 | Legacy regression: protocol 1 unchanged | yes | yes (the legacy gate and its `1501043` pin untouched) | yes | yes | the job `evaluator-boundary` is green on the same head |
+| 3d.3 | Downgrade protection and response binding, on the real Engine | yes | yes (`pkg/enginecli`, a client that speaks protocol 2 only) | yes | yes | `TestRealEngineV2ResponseBinding`: the unchanged answer accepted; the answer of another request refused; request digest, verdict digest, verdict content, path scheme, identity scheme, numeric profile, verdict schema version and a protocol downgrade each refused (13 cases, each measured to change the answer). 16 of 16 local, and the whole check list of #240 green: 16 successful, 1 skipped (the Rust shard placeholder) |
+
+A finding of this work: the Relay protocol 2 acceptance did not pass against `ba41861` at first (the key declaration was serialised as `Name`/`Type`, the
+Engine reads `name`/`type` case-exactly); fixed in #240. Not shown: that a verdict whose content and digest are both rewritten consistently is refused
+(by design the client proves integrity and binding, the semantics stay the Engine's).
 
 ## WP-3e: closing evidence
 
-Not closed. Open: 3c.4 (mutation), 3d.1 to 3d.3 (the Relay bridge), and the CI of the final head (kept in the PR description).
-The Wire V2 evidence kinds, the Relay client admission and the Wire V2 freeze are outside WP-3.
+Open: the final CI of the Engine PRs #71 and #72 (kept in their descriptions), and the Wire V2 evidence kinds, the Relay client admission and the Wire V2
+freeze, which are outside WP-3. Closed in this document: 3c.4 (the workspace-level mutation acceptance, above), and 3d.1 to 3d.3.
