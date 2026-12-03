@@ -3,6 +3,8 @@
 //! Deliberately thin: the CLI must not be able to do anything the library
 //! cannot, or the two drift and the library stops being the contract.
 
+mod eval;
+
 use std::process::ExitCode;
 
 /// `cic-primitive read <file.yaml>`: runs the read stage on the file and prints its size on success
@@ -14,6 +16,9 @@ fn main() -> ExitCode {
         eprintln!("usage: cic-primitive read <file.yaml>");
         return ExitCode::from(2);
     };
+    if path == "eval" {
+        return ExitCode::from(eval::run());
+    }
     if path != "read" {
         eprintln!("unknown command: {path}");
         eprintln!("the only stage implemented so far is `read`");

@@ -141,7 +141,7 @@ func TestRejections(t *testing.T) {
 		{"unknown field", strings.Replace(good, `"protocol":1`, `"protocol":1,"extra":1`, 1), Options{}, CodeRequestInvalid, ExitRejected},
 		{"trailing document", good + good, Options{}, CodeRequestInvalid, ExitRejected},
 		{"trailing garbage", good + ` x`, Options{}, CodeRequestInvalid, ExitRejected},
-		{"other protocol", strings.Replace(good, `"protocol":1`, `"protocol":2`, 1), Options{}, CodeProtocol, ExitUsage},
+		{"other protocol", strings.Replace(good, `"protocol":1`, `"protocol":3`, 1), Options{}, CodeProtocol, ExitUsage},
 		{"no protocol", strings.Replace(good, `,"protocol":1`, ``, 1), Options{}, CodeProtocol, ExitUsage},
 		{"intent missing", `{"protocol":1,"observed":{},"observation":[],"plan":{"scalars":[],"collections":[]}}`, Options{}, CodeRequestInvalid, ExitRejected},
 		{"too large", good, Options{MaxRequestBytes: 10}, CodeRequestTooLarge, ExitRejected},

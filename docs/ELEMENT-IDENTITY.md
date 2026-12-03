@@ -1,8 +1,8 @@
 # Element identity of a keyed list: `cic-elemid/1`
 
-Status: **library level implemented** (`go/elemid`, `engine/src/elemid.rs`, shared vectors `fixtures/elemid/`); **the evaluation
-path (protocol 2: plan, observation and verdict paths in the ADR 0006 grammar) is not implemented yet.** The legacy identity
-(`collection::ElementKey`, protocol 1) is unchanged.
+Status: **library level implemented** (`go/elemid`, `engine/src/elemid.rs`, shared vectors `fixtures/elemid/`); **the Go evaluation path
+is implemented** (protocol 2, `docs/EVAL-CLI.md`: `plan.EvaluateV2`, verdict v2, the CLI); **the Rust peer is implemented as well: the plan evaluation (`engine/src/plan_v2.rs`), verdict v2 and the digest projections (`engine/src/verdict_v2.rs`) and the command `cic-primitive eval`, held to the Go program by the shared vectors `fixtures/verdict-v2/`.** The legacy
+identity (`collection::ElementKey`, protocol 1) is unchanged.
 
 ## Why
 The legacy identity is the text `k=v` of Go's `fmt %v`. Measured on the real binary: `100`, `"100"` and `100.0` are one identity;
@@ -40,5 +40,4 @@ reproduction, not eligible for the PoC); protocol 2 means `cic-path/1` and `cic-
 is refused; there is no fallback to the legacy.
 
 ## Not covered
-`item_choice` (a key per case), `set` and `atomic` topologies; the plan and the observation in the ADR 0006 path grammar; the CLI
-protocol 2. The integer range of the general identity model is not fixed here: `cic-poc-numeric/1` is a restriction of the PoC.
+`item_choice` (a key per case), `set` and `atomic` topologies; the Wire V2 evidence kinds. The integer range of the general identity model is not fixed here: `cic-poc-numeric/1` is a restriction of the PoC.

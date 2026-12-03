@@ -142,6 +142,8 @@ type responseWire struct {
 type errorWire struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Side names the list ("intent" or "observed") a protocol 2 refusal is about; absent in protocol 1.
+	Side string `json:"side,omitempty"`
 }
 
 // digestOf is the sha256:<hex> of bytes.
@@ -238,6 +240,12 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 		resp.RequestDigest = "" // the whole request was not read, so no digest can bind it
 		return reject(CodeRequestTooLarge, fmt.Sprintf("the request exceeds %d bytes", limit), ExitRejected)
 	}
+	var hdr struct {
+		Protocol int `json:"protocol"`
+	}
+	if json.Unmarshal(raw, &hdr) == nil && hdr.Protocol == ProtocolV2 {
+		return runV2(raw, resp, out)
+	}
 	var rq requestWire
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -275,8 +283,16 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 	return write(out, resp, ExitOK)
 }
 
-// write encodes the response document and returns the exit code.
+// ioWriter is where a response is written.
+type ioWriter = io.Writer
+
+// write encodes the protocol 1 response document and returns the exit code.
 func write(out io.Writer, resp responseWire, exit int) int {
+	return writeAny(out, resp, exit)
+}
+
+// writeAny encodes a response document, keeping the embedded verdict bytes verbatim, and returns the exit code.
+func writeAny(out io.Writer, resp interface{}, exit int) int {
 	// the embedded canonical verdict must reach the caller byte for byte: the default encoder would rewrite <, > and & inside it
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
