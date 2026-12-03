@@ -222,6 +222,7 @@ pub mod canonical;
 pub mod collection;
 pub mod conformance;
 pub mod digest_projection;
+pub mod elemid;
 pub mod error;
 pub mod materialized;
 pub mod plan;
