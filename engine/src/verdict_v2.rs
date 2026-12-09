@@ -14,7 +14,7 @@ use crate::reader::{Map, Value};
 use std::collections::BTreeMap;
 
 /// The verdict document version of protocol 2.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// The identifier of the PoC numeric profile.
 pub const PROFILE_ID_POC: &str = "cic-poc-numeric/1";
@@ -69,10 +69,10 @@ pub fn plan_digest_projection_v2(plan: &ConformancePlanV2, profile_id: &str) -> 
                     m.push(
                         "type",
                         Value::Str(
-                            match k.kind {
+                            match &k.kind {
                                 crate::elemid::KeyKind::String => "string",
                                 crate::elemid::KeyKind::Integer => "integer",
-                                crate::elemid::KeyKind::Other => "other",
+                                crate::elemid::KeyKind::Other(declared) => declared.as_str(),
                             }
                             .to_string(),
                         ),

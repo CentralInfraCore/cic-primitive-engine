@@ -79,6 +79,8 @@ fn the_short_escapes_and_the_u00xx_escape() {
     for bad in [
         "\\u001F", "\\u0008", "\\u0009", "\\u000a", "\\u000c", "\\u000d", "\\u0020", "\\u0101",
         "\\u1001", "\\u00zz", "\\u00", "\\u", "\\/",
+        // a sign is no hexadecimal digit, though `from_str_radix` reads one
+        "\\u00+1", "\\u00-1", "\\u00+a", "\\u0+01", "\\u00 1",
     ] {
         let r = p(&format!("$.t[{{k=\"a{bad}b\"}}]"));
         assert!(matches!(r, Err((codes::NONCANONICAL, _))), "{bad}: {r:?}");

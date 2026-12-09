@@ -57,6 +57,8 @@
 //! the input's own size and never expands an alias, so an `Alias` event can be
 //! refused for the price of reading the bytes once.
 
+use crate::canonical::{float_rational, over_digit_limit};
+use crate::conformance::rat_from_string;
 use crate::error::{code, Error, Result, Stage};
 use saphyr::{Scalar, Yaml, YamlLoader};
 use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
@@ -95,6 +97,10 @@ pub enum Value {
     /// default eager resolution to i64/f64.
     BigInt(BigIntValue),
     Float(f64),
+    /// A literal with a fraction or an exponent whose decimal value its `f64` does not hold, or which is longer than
+    /// [`MAX_NUMBER_DIGITS`](crate::canonical::MAX_NUMBER_DIGITS). Written and `exact`-compared as the float; compared
+    /// `numeric`ally by its text; never an element identity.
+    Decimal(DecimalValue),
     Str(String),
     Seq(Vec<Value>),
     Map(Map),
@@ -327,6 +333,7 @@ impl Value {
             Value::Int(i) => i.to_string(),
             Value::BigInt(n) => n.as_str().to_string(),
             Value::Float(f) => f.to_string(),
+            Value::Decimal(d) => d.value().to_string(),
             Value::Str(s) => s.clone(),
             Value::Seq(_) => "<sequence>".into(),
             Value::Map(_) => "<mapping>".into(),
@@ -684,9 +691,58 @@ fn resolve_scalar(
     }
 
     match Scalar::parse_from_cow_and_metadata(Cow::Borrowed(text), style, tag) {
-        Some(scalar) => Ok(convert_scalar(&scalar)),
+        // Only here is the written number still at hand: the value alone cannot tell an underflow from a zero.
+        Some(scalar) => match convert_scalar(&scalar) {
+            Value::Float(f) if f == 0.0 && non_zero_significand(text) => Err(Error::new(
+                code::MALFORMED_DOCUMENT,
+                "R-READ-NUMBER-UNDERFLOW",
+                stage,
+                path,
+                format!("{what} holds a number that is not zero and reads as zero"),
+            )),
+            Value::Float(f) if f.is_finite() && !held_exactly(text, f) => {
+                Ok(Value::Decimal(DecimalValue {
+                    text: text.to_string(),
+                    value: f,
+                }))
+            }
+            value => Ok(value),
+        },
         None => Err(refuse()),
     }
+}
+
+/// A number literal its `f64` does not hold: the text as written and the float it reads as.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecimalValue {
+    text: String,
+    value: f64,
+}
+
+impl DecimalValue {
+    /// The literal as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+    /// The float the literal reads as.
+    #[must_use]
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+}
+
+/// Whether the decimal value of a literal is that of the shortest text of the float it reads as. A literal over the digit
+/// limit is not converted, and is not held.
+fn held_exactly(text: &str, f: f64) -> bool {
+    !over_digit_limit(text) && (f == 0.0 || rat_from_string(text) == float_rational(f))
+}
+
+/// Whether a decimal literal has a non-zero digit before its exponent.
+fn non_zero_significand(text: &str) -> bool {
+    text.split(['e', 'E'])
+        .next()
+        .is_some_and(|m| m.bytes().any(|b| (b'1'..=b'9').contains(&b)))
 }
 
 /// Whether `s` is shaped like a base-10 integer literal: an optional

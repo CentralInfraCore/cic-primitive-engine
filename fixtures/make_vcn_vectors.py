@@ -30,6 +30,13 @@ def dump(doc):
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
 
+# The fixture was written for evaluator 0.1.0 and says nothing of the list `/tags` itself; since 0.2.0 a planned list has a
+# coverage of its own (docs/EVAL-CLI.md). The fixture stays as vendored; what is added to each case is stated here, and so is
+# the one verdict that follows where the list was not observed.
+TAGS = {"not-found": "unknown", "transport-error": "unobserved"}
+TAGS_VERDICT = {"not-found": "UNOBSERVED", "transport-error": "UNOBSERVED"}
+
+
 def vector_input(case):
     """The stage-5 input of one case - intent, observed config, observation list and plan.
     """
@@ -38,7 +45,8 @@ def vector_input(case):
     return {
         "intent": intent,
         "observed": obs["config"],
-        "observation": [{"path": p, "coverage": c} for p, c in sorted(obs["coverage"].items())],
+        "observation": [{"path": "/tags", "coverage": TAGS.get(case, "observed")}]
+        + [{"path": p, "coverage": c} for p, c in sorted(obs["coverage"].items())],
         "plan": load("plan.json"),
     }
 
@@ -67,7 +75,10 @@ def main(argv):
                 with open(ex, encoding="utf-8") as fh:
                     got = json.load(fh)["verdict"]
                 fx = load("cases", case, "expected", "verdict.fields.json")
-                if got["fields"] != fx["fields"] or got["object"] != fx["object"]:
+                fields = dict(fx["fields"])
+                if case in TAGS_VERDICT:
+                    fields["/tags"] = TAGS_VERDICT[case]
+                if got["fields"] != fields or got["object"] != fx["object"]:
                     bad.append("verdict differs from the fixture: " + case)
             else:
                 bad.append("missing " + ex)

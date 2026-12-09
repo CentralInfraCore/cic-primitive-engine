@@ -61,13 +61,19 @@ func decode(t *testing.T, raw []byte, v interface{}) {
 func runPair(t *testing.T, p pair, intent, observed []interface{}) (ObjectVerdict, *Refusal) {
 	t.Helper()
 	obs := conformance.NewObservation()
+	obs.Set("$.tags", conformance.CoverageObserved)
 	for _, side := range [][]interface{}{intent, observed} {
 		res := elemid.Identities(p.Keys, side, elemid.ProfilePoC)
 		for _, id := range res.Identities {
-			path, ok := elementPath("$.tags", id, "$.value")
+			path, ok := elementPath("$.tags", id, "value")
 			if !ok {
 				t.Fatalf("no path for %s", id)
 			}
+			obs.Set(path, conformance.CoverageAbsent)
+		}
+	}
+	for _, id := range elemid.Identities(p.Keys, observed, elemid.ProfilePoC).Identities {
+		if path, ok := elementPath("$.tags", id, "value"); ok {
 			obs.Set(path, conformance.CoverageObserved)
 		}
 	}
@@ -155,5 +161,41 @@ func TestScalarsAndPlanValidation(t *testing.T) {
 		if _, r := EvaluateV2(intent, observed, obs, bad, elemid.ProfilePoC); r == nil || r.Code != CodePlanInvalid {
 			t.Errorf("%s: %v", name, r)
 		}
+	}
+}
+
+// For a path of more than one name the observation list decides the coverage; the observed root's own evidence of the first name
+// is not the coverage of a field below it (r6 survivor: the single-name rule could be applied to every path).
+func TestCoverageOfANestedPathComesFromTheObservation(t *testing.T) {
+	obs := conformance.NewObservation()
+	obs.Set("$.a.b", conformance.CoverageUnobserved)
+	intent := objectOf(t, map[string]interface{}{"a": map[string]interface{}{"b": 1}}, obs, false)
+	// the root's own claim about "a" is observed: it says nothing about the coverage of $.a.b, which the list names
+	fields := map[string]materialized.MaterializedField{"a": {Capability: materialized.CapabilityImplemented,
+		Evidence: materialized.NewObservationFieldEvidence(conformance.CoverageObserved, map[string]interface{}{"b": 1})}}
+	observed, err := materialized.NewMaterializedObject(fields, map[string]struct{}{"a": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, r := EvaluateV2(intent, observed, obs, ConformancePlanV2{Scalars: []FieldPlan{{Path: "$.a.b", Compare: conformance.CompareExact}}}, elemid.ProfilePoC)
+	if r != nil {
+		t.Fatalf("refused: %+v", r)
+	}
+	if v.Fields["$.a.b"] != conformance.VerdictUnobserved {
+		t.Fatalf("fields %v; the entry of $.a.b is unobserved", v.Fields)
+	}
+	// and a single name does follow the root's own evidence (the observation list is only the fallback)
+	obs2 := conformance.NewObservation()
+	obs2.Set("$.a", conformance.CoverageObserved)
+	v, r = EvaluateV2(objectOf(t, map[string]interface{}{"a": 1}, obs2, false), func() materialized.MaterializedObject {
+		o, err := materialized.NewMaterializedObject(map[string]materialized.MaterializedField{"a": {Capability: materialized.CapabilityImplemented,
+			Evidence: materialized.NewObservationFieldEvidence(conformance.CoverageUnobserved, 1)}}, map[string]struct{}{"a": {}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}(), obs2, ConformancePlanV2{Scalars: []FieldPlan{{Path: "$.a", Compare: conformance.CompareExact}}}, elemid.ProfilePoC)
+	if r != nil || v.Fields["$.a"] != conformance.VerdictUnobserved {
+		t.Fatalf("single name: %+v %+v", v.Fields, r)
 	}
 }

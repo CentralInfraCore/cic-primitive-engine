@@ -10,6 +10,7 @@
     ]
   },
   "observation": [
+    {"path": "/nics", "coverage": "observed"},
     {"path": "/nics/{name=nic-0,zone=eu}/subnet", "coverage": "observed"}
   ],
   "plan": {

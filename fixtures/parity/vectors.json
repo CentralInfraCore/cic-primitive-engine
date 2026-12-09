@@ -1,0 +1,527 @@
+{
+ "note": "Requests both commands answer the same way (protocol 2); make_vectors.py",
+ "cases": [
+  {
+   "name": "intent-null",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":null,\"observed\":{},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "observed-null",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":null,\"observation\":[{\"path\":\"$.a\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "intent-array",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":[],\"observed\":{},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "observed-string",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":\"x\",\"observation\":[{\"path\":\"$.a\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "repeated-member-and-bad-plan",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1,\"a\":1},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"/a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-intent-and-bad-plan",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":[],\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"/a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "lone-surrogate-and-bad-plan",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":\"\\ud800\"},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"/a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "repeated-member-and-fraction",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1,\"a\":1,\"b\":1.5},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-intent-and-fraction",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":[1.5],\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "lone-surrogate-and-fraction",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":\"\\ud800\",\"b\":1.5},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "repeated-member-and-wrong-profile",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"x\",\"intent\":{\"a\":1,\"a\":1},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "lone-surrogate-and-wrong-scheme",
+   "request": "{\"protocol\":2,\"path_scheme\":\"x\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":\"\\ud800\"},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "null-state-and-wrong-profile",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"x\",\"intent\":null,\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 2,
+    "code": "E_PROTOCOL",
+    "side": ""
+   }
+  },
+  {
+   "name": "underflow-literal-and-wrong-profile",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"x\",\"intent\":{\"a\":1e-400},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 2,
+    "code": "E_PROTOCOL",
+    "side": ""
+   }
+  },
+  {
+   "name": "underflow-literal-alone",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1e-400},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_NUMERIC_PROFILE",
+    "side": "intent"
+   }
+  },
+  {
+   "name": "null-state-and-fraction",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":null,\"observed\":{\"a\":1.5},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "wrong-profile-alone",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"x\",\"intent\":{\"a\":1},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 2,
+    "code": "E_PROTOCOL",
+    "side": ""
+   }
+  },
+  {
+   "name": "fraction-alone",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1.5},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_NUMERIC_PROFILE",
+    "side": "intent"
+   }
+  },
+  {
+   "name": "fraction-and-bad-plan",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1.5},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"/a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_NUMERIC_PROFILE",
+    "side": "intent"
+   }
+  },
+  {
+   "name": "unknown-compare-scalar",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"x\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "unknown-compare-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"x\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "unknown-coverage-before-unknown-compare",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"x\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"x\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "unknown-compare-after-the-states",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1.5},\"observed\":{\"a\":1},\"observation\":[],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"x\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_NUMERIC_PROFILE",
+    "side": "intent"
+   }
+  },
+  {
+   "name": "path-escape-sign",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0001\\\"}].v\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u00+1\\\"}]\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "path-escape-upper",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0001\\\"}].v\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u001F\\\"}]\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "path-escape-minus",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0001\\\"}].v\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u00-1\\\"}]\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "path-escape-space",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0001\\\"}].v\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0020\\\"}]\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "path-escape-short",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0001\\\"}].v\",\"coverage\":\"observed\"},{\"path\":\"$.l[{k=\\\"\\\\u0009\\\"}]\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-float-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"float\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-float-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"float\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-float-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"float\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-boolean-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"boolean\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-boolean-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"boolean\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-boolean-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"boolean\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-integer-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"Integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-integer-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"Integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-integer-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"Integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-empty-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-empty-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-type-empty-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-empty-name-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-empty-name-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-control-name-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"a\\u0001b\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-control-name-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"a\\u0001b\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-del-name-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"ab\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "bad-key-del-name-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"ab\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "duplicate-key-name-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"k\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "valid-two-keys-empty-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[]},\"observed\":{\"l\":[]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"j\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 0,
+    "response": {
+     "protocol": 2,
+     "request_digest": "sha256:9e887f88f490f1d3c43bb4c38e63fcc66c711338ec546cdda710b8dac43a777e",
+     "path_scheme": "cic-path/1",
+     "identity_scheme": "cic-elemid/1",
+     "profile": "cic-poc-numeric/1",
+     "verdict": {
+      "conformance_plan_digest": "sha256:f8cf10fc161f662c111ccccb5435d3e66a3865f4aac02feb2cab728296891868",
+      "fields": {
+       "$.l": "CONFORMANT"
+      },
+      "identity_scheme": "cic-elemid/1",
+      "numeric_profile": "cic-poc-numeric/1",
+      "object": "CONFORMANT",
+      "observation_digest": "sha256:5a5f9bfd757efcf20f372deaa8a4965ab8b125a1d9d572a10dd8cb4c9a0e40a3",
+      "path_scheme": "cic-path/1",
+      "verdict_schema_version": 4
+     },
+     "verdict_digest": "sha256:a8d6fa8906bd3484f5056f1a3ed5cf165f1ca2192a2efe5b0f4d83d8d77ddbea"
+    }
+   }
+  },
+  {
+   "name": "duplicate-key-name-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"k\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "valid-two-keys-missing-list",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{},\"observed\":{},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"j\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 0,
+    "response": {
+     "protocol": 2,
+     "request_digest": "sha256:6ea1200e3fe5760dda5b9d93b3b978fa73e8aa84781eeaf62e6e6295a8c927ee",
+     "path_scheme": "cic-path/1",
+     "identity_scheme": "cic-elemid/1",
+     "profile": "cic-poc-numeric/1",
+     "verdict": {
+      "conformance_plan_digest": "sha256:f8cf10fc161f662c111ccccb5435d3e66a3865f4aac02feb2cab728296891868",
+      "fields": {
+       "$.l": "UNOBSERVED"
+      },
+      "identity_scheme": "cic-elemid/1",
+      "numeric_profile": "cic-poc-numeric/1",
+      "object": "INCOMPLETE",
+      "observation_digest": "sha256:4f2084401be7347a5b46cfb9391e1b4c67f8a53bc1c0ce0a3380f14fa271afc3",
+      "path_scheme": "cic-path/1",
+      "verdict_schema_version": 4
+     },
+     "verdict_digest": "sha256:82b7ffbafb4241169400ed9b48865e69837ddd8b3cba575e1b1fd5e2c33eca30"
+    }
+   }
+  },
+  {
+   "name": "duplicate-key-name-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"v\":1}]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"k\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_PLAN_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "valid-two-keys-one-element",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"a\",\"j\":1,\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"a\",\"j\":1,\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"},{\"name\":\"j\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 0,
+    "response": {
+     "protocol": 2,
+     "request_digest": "sha256:504a86336986acff858b00527eec3387fb2bf04bed3a9a57bd4f3c737896c185",
+     "path_scheme": "cic-path/1",
+     "identity_scheme": "cic-elemid/1",
+     "profile": "cic-poc-numeric/1",
+     "verdict": {
+      "conformance_plan_digest": "sha256:f8cf10fc161f662c111ccccb5435d3e66a3865f4aac02feb2cab728296891868",
+      "fields": {
+       "$.l[{k=\"a\",j=1}].v": "UNOBSERVED"
+      },
+      "identity_scheme": "cic-elemid/1",
+      "numeric_profile": "cic-poc-numeric/1",
+      "object": "INCOMPLETE",
+      "observation_digest": "sha256:19602021af90a08656f4bd69a96407cfd1d40ec7e9e285f0a3e5422953b6312e",
+      "path_scheme": "cic-path/1",
+      "verdict_schema_version": 4
+     },
+     "verdict_digest": "sha256:1b2873e02bcc7d47faf7d07c990ba613f80da19ccd8dfdfa2e33562312429188"
+    }
+   }
+  }
+ ]
+}

@@ -60,14 +60,15 @@ pub enum Profile {
 pub const POC_LIMIT: i64 = (1 << 53) - 1;
 
 /// The declared type of a key component.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyKind {
     /// A string key.
     String,
     /// An integer key.
     Integer,
-    /// Any other declared type: it has no encoding (`PATH_KEY_UNSUPPORTED`).
-    Other,
+    /// Any other declared type, as it was written: it has no encoding (`PATH_KEY_UNSUPPORTED`), and the plan digest binds the
+    /// text.
+    Other(String),
 }
 
 /// One key component of the schema's `item_key`, in the schema's order.
@@ -97,6 +98,29 @@ fn name_text(n: &str) -> Result<String, &'static str> {
     Ok(out)
 }
 
+/// Says why a key declaration is not valid (`None` when it is): a name must be non-empty and free of control characters, a type must be
+/// `string` or `integer`, and no name may be declared twice. It looks at the declaration only, never at a list, so that the validity of a
+/// declaration does not depend on the data (an empty or a missing list included).
+#[must_use]
+pub fn check_declaration(keys: &[KeySpec]) -> Option<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    for k in keys {
+        if let Err(code) = name_text(&k.name) {
+            return Some(format!("the key name {:?} is not valid ({code})", k.name));
+        }
+        if matches!(k.kind, KeyKind::Other(_)) {
+            return Some(format!(
+                "the key {:?} is declared with a type that has no encoding",
+                k.name
+            ));
+        }
+        if !seen.insert(k.name.as_str()) {
+            return Some(format!("the key {:?} is declared twice", k.name));
+        }
+    }
+    None
+}
+
 /// A string value with exactly one spelling (ADR 0006 "Values").
 fn quote(s: &str) -> String {
     use std::fmt::Write;
@@ -123,7 +147,7 @@ fn quote(s: &str) -> String {
 /// The text of one key component of one element, or the code that refuses it.
 fn component(k: &KeySpec, elem: &Value, p: Profile) -> Result<String, &'static str> {
     let nm = name_text(&k.name)?;
-    if k.kind == KeyKind::Other {
+    if matches!(k.kind, KeyKind::Other(_)) {
         return Err(codes::KEY_UNSUPPORTED);
     }
     let Value::Map(m) = elem else {
@@ -132,7 +156,7 @@ fn component(k: &KeySpec, elem: &Value, p: Profile) -> Result<String, &'static s
     let Some(v) = m.get(&k.name) else {
         return Err(codes::KEY_MISSING);
     };
-    match (k.kind, v) {
+    match (&k.kind, v) {
         (_, Value::Null) => Err(codes::KEY_TYPE),
         (KeyKind::String, Value::Str(s)) => Ok(format!("{nm}={}", quote(s))),
         (KeyKind::Integer, Value::Int(i)) => {

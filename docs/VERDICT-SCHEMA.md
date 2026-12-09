@@ -63,6 +63,17 @@ integer, starting at `1`.** The Fields table above says it extends
 to the field *existing*; it does not by itself say when the value
 changes.
 
+| `verdict_schema_version` | contract |
+|---|---|
+| `1` | protocol 1, evaluators `0.1.0` and `0.2.0` |
+| `2` | protocol 2, evaluators `0.1.0` and `0.2.0` |
+| `3` | protocol 1 since evaluator `0.3.0` |
+| `4` | protocol 2 since evaluator `0.3.0` |
+
+`3` and `4` cover the changes of meaning and cardinality of `fields` since the first contract: a planned list may have an entry
+of its own, `INCOMPLETE` is the object verdict where no field verdict exists, and a coverage that contradicts the observed value
+gives no verdict. Verdicts of version `1` and `2` stay as they were written.
+
 **It MUST increment on any backward-incompatible change to the verdict
 contract — not only field layout, but also requiredness,
 cardinality/ordering, a field's semantics, or its digest/canonical
@@ -83,6 +94,9 @@ be omitted-by-absence.** The same extension of `PRIMITIVE-IR.md`'s
 **Complete** property `RECEIPT-SCHEMA.md` already applies to the receipt,
 applied here to this sibling artifact: a verdict whose job is to be
 audited cannot itself have ambiguous gaps.
+
+A planned list may have an entry of its own under the list path (evaluator `0.2.0`, `docs/EVAL-CLI.md`, "Lists and their
+observation"); its consumed observation is the sorted identities of the observed list.
 
 **`fields` is REQUIRED and contains exactly one entry per path `evaluate`
 actually classified — every scalar in `ConformancePlan.scalars`, and every
@@ -106,7 +120,7 @@ restate.
 
 ```yaml
 conformance:
-  verdict_schema_version: 1
+  verdict_schema_version: 3
 
   object: "CONFORMANT"
   fields:
@@ -207,7 +221,7 @@ The gap the previous section names is closed. `engine/src/verdict.rs`
 (`build_verdict`, `verdict_value`, `verdict_canonical_bytes`) and its Go
 peer `go/verdict` (`Build`, `Value`, `CanonicalBytes`) assemble this
 document's full contract into one artifact: all five required fields, with
-`verdict_schema_version: 1`.
+`verdict_schema_version: 1` at the time (the current numbers are listed under "bump semantics").
 
 * `object` and `fields` are `evaluate`'s/`Evaluate`'s own result, carried over
   verbatim; `fields` therefore holds exactly the paths that were evaluated.

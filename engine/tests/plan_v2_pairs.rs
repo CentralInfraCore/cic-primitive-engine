@@ -2,6 +2,7 @@
 //! orders of both lists: the Rust peer of `go/plan/plan_v2_test.go`.
 
 use cic_primitive_engine::conformance::{CompareType, Coverage, Observation};
+use cic_primitive_engine::elemid::identities;
 use cic_primitive_engine::elemid::{KeyKind, KeySpec, Profile};
 use cic_primitive_engine::materialized::{
     Capability, FieldEvidence, IntentEvidence, MaterializedField, MaterializedObject,
@@ -75,9 +76,28 @@ fn the_asymmetric_pairs_under_both_orders() {
                 },
             })
             .collect();
+        // an element that is not in the observed list is absent there, not observed
+        let there: Vec<Value> = p["observed"]
+            .as_array()
+            .expect("list")
+            .iter()
+            .map(to_value)
+            .collect();
+        let there = identities(&keys, &there, Profile::PoC).unwrap_or_default();
         let mut obs = Observation::new();
         for path in p["protocol2_observation_paths"].as_array().expect("paths") {
-            obs.set(path.as_str().expect("path"), Coverage::Observed);
+            let path = path.as_str().expect("path");
+            let seen = there
+                .iter()
+                .any(|id| path.starts_with(&format!("$.tags{id}")));
+            obs.set(
+                path,
+                if seen {
+                    Coverage::Observed
+                } else {
+                    Coverage::Absent
+                },
+            );
         }
         let plan = ConformancePlanV2 {
             scalars: vec![],
@@ -147,6 +167,7 @@ fn a_matching_keyed_list_is_conformant_in_any_order_and_a_changed_value_drifts()
         )
     };
     let mut obs = Observation::new();
+    obs.set("$.tags", Coverage::Observed);
     obs.set("$.tags[{key=\"env\"}].value", Coverage::Observed);
     obs.set("$.tags[{key=\"owner\"}].value", Coverage::Observed);
     let plan = ConformancePlanV2 {

@@ -40,6 +40,7 @@
     ]
   },
   "observation": [
+    {"path": "/network_interfaces", "coverage": "observed"},
     {
       "path": "/shape",
       "coverage": "observed"

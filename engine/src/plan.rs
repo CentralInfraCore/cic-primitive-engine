@@ -64,9 +64,16 @@
 //! this module already named as undecided; scoping the fix to scalars
 //! sidesteps it rather than silently deciding it.
 
-use crate::collection::Collection;
+use crate::collection::{Collection, CollectionTopology};
 use crate::conformance::{classify_field_value, CompareType, Coverage, FieldVerdict, Observation};
+use crate::lists::{
+    check_ancestors, check_numbers, check_observation_selectors, check_parents, check_path,
+    check_presence, check_selectors, enclosing, identify, judge_list, key_types_agree,
+    legacy_key_name, legacy_name, legacy_observation, legacy_outer, legacy_path, list_at, nested,
+    ListFacts, ELEMENT_IDENTITY,
+};
 use crate::materialized::{FieldEvidence, MaterializedObject};
+use crate::plan_v2::Refusal;
 use crate::reader::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -167,8 +174,8 @@ pub enum ObjectConformance {
     Conformant,
     /// At least one field is `Drift` or `NotComparable`.
     Drift,
-    /// No drift, but at least one planned field was `Unobserved`, so full
-    /// conformance cannot be claimed.
+    /// No drift, but at least one planned field was `Unobserved`, or nothing
+    /// was compared at all, so full conformance cannot be claimed.
     Incomplete,
 }
 
@@ -211,6 +218,8 @@ pub struct ObjectVerdict {
 /// `intent`/`observed` are [`MaterializedObject`]s, not bare [`Value`]
 /// trees — see the module doc comment ("Wired to `MaterializedObject` at
 /// the root, not deeper") for exactly what that does and does not change.
+/// Panics on a malformed plan, and on a refused input; [`evaluate_checked`]
+/// returns the refusal instead.
 #[must_use]
 pub fn evaluate(
     intent: &MaterializedObject,
@@ -218,11 +227,109 @@ pub fn evaluate(
     obs: &Observation,
     plan: &ConformancePlan,
 ) -> ObjectVerdict {
+    match evaluate_checked(intent, observed, obs, plan) {
+        Ok(v) => v,
+        Err(r) => panic!("plan: the input is refused: {} ({})", r.code, r.side),
+    }
+}
+
+/// Panics unless the plan is well formed: no path planned twice, and every collection a keyed list (the map topology, at
+/// least one non-empty key name) with at least one compared element field. A set or an atomic list is compared whole, as a
+/// scalar field.
+fn validate(plan: &ConformancePlan) {
+    let mut planned = BTreeSet::new();
+    let scalars = plan.scalars.iter().map(|f| &f.path);
+    for path in scalars.chain(plan.collections.iter().map(|c| &c.path)) {
+        let Some(normal) = legacy_path(path) else {
+            panic!("plan: {path:?} is not a planned path (one leading / at most, no empty segment, within the bounds)");
+        };
+        assert!(
+            planned.insert(normal),
+            "plan: path {path:?} is planned twice"
+        );
+    }
+    let all: Vec<&str> = planned.iter().copied().collect();
+    assert!(
+        !nested(&all, legacy_outer),
+        "plan: a planned path lies inside another"
+    );
+    for cp in &plan.collections {
+        assert!(
+            cp.collection.topology == CollectionTopology::Map,
+            "plan: collection plan {:?} needs the map topology",
+            cp.path
+        );
+        assert!(
+            !cp.collection.keys.is_empty(),
+            "plan: collection plan {:?} declares no key",
+            cp.path
+        );
+        assert!(
+            cp.collection.keys.iter().all(|k| legacy_key_name(k)),
+            "plan: collection plan {:?} declares a key name that cannot be written in a path",
+            cp.path
+        );
+        assert!(
+            !cp.elements.is_empty(),
+            "plan: collection plan {:?} compares no element field",
+            cp.path
+        );
+        let mut fields = BTreeSet::new();
+        for ef in &cp.elements {
+            assert!(
+                legacy_path(&ef.path).is_some_and(|n| fields.insert(n)),
+                "plan: element path {:?} of {:?} is not a planned path or is planned twice",
+                ef.path,
+                cp.path
+            );
+        }
+        let inner: Vec<&str> = fields.iter().copied().collect();
+        assert!(
+            !nested(&inner, legacy_outer),
+            "plan: an element path of {:?} lies inside another",
+            cp.path
+        );
+    }
+}
+
+/// The segments of a protocol 1 path.
+fn segments(path: &str) -> Vec<&str> {
+    path.trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// [`evaluate`] with a refused input returned: a planned path that meets a value of the wrong type, an element that cannot
+/// be identified, or an observation entry that contradicts the observed list.
+///
+/// # Errors
+/// A [`Refusal`] with the code and the side.
+///
+/// # Panics
+/// On a malformed plan.
+pub fn evaluate_checked(
+    intent: &MaterializedObject,
+    observed: &MaterializedObject,
+    obs: &Observation,
+    plan: &ConformancePlan,
+) -> Result<ObjectVerdict, Refusal> {
+    check_numbers(intent, observed)?;
+    validate(plan);
+    let renamed = legacy_observation(obs)?;
+    let obs = &renamed;
     let mut fields = BTreeMap::new();
     let mut consumed = BTreeMap::new();
+    let sides = [("intent", intent), ("observed", observed)];
 
     for fp in &plan.scalars {
+        for (side, root) in sides {
+            check_path(root, &segments(&fp.path), side)?;
+        }
+        selectors_at(intent, observed, &fp.path)?;
         let coverage = scalar_coverage(observed, &fp.path, obs);
+        check_ancestors(obs, coverage, &enclosing(&fp.path))?;
+        presence_at(observed, obs, &fp.path, coverage)?;
         classify_at(
             &mut fields,
             &mut consumed,
@@ -235,13 +342,49 @@ pub fn evaluate(
     }
 
     for cp in &plan.collections {
-        for ek in element_keys(intent, observed, cp) {
+        let mut present = [false; 2];
+        let mut elements: [BTreeMap<String, &Value>; 2] = Default::default();
+        for (i, (side, root)) in sides.into_iter().enumerate() {
+            check_path(root, &segments(&cp.path), side)?;
+            if i == 1 {
+                selectors_at(intent, observed, &cp.path)?;
+            }
+            let list = list_at(resolve_path(root, &cp.path), side)?;
+            present[i] = list.is_some();
+            let list = list.unwrap_or_default();
+            elements[i] = identify(&cp.collection, list, side)?
+                .into_iter()
+                .zip(list)
+                .collect();
+        }
+        let union = element_keys(intent, observed, cp);
+        check_observation_selectors(obs, &cp.path, &union)?;
+        let mut only_one_side = Vec::new();
+        for ek in &union {
+            let (i, o) = (elements[0].get(ek), elements[1].get(ek));
+            if let (Some(i), Some(o)) = (i, o) {
+                if !key_types_agree(&cp.collection.keys, i, o) {
+                    return Err(Refusal {
+                        code: ELEMENT_IDENTITY,
+                        side: "observed",
+                    });
+                }
+            }
+            let mut paths = Vec::new();
             for ef in &cp.elements {
+                for (n, (side, _)) in sides.iter().enumerate() {
+                    if let Some(e) = elements[n].get(ek) {
+                        check_parents(e, &segments(&ef.path), side)?;
+                    }
+                }
+                check_selectors([i.copied(), o.copied()], &segments(&ef.path))?;
                 let path = format!("{}/{{{ek}}}/{}", cp.path, ef.path);
                 // Element-level paths stay Observation-authoritative --
                 // see scalar_coverage's own doc comment for why only
                 // scalar (single-segment) paths get the other rule.
-                let coverage = obs.coverage(&path);
+                let coverage = obs.coverage(&legacy_name(&path));
+                check_ancestors(obs, coverage, &enclosing(&path))?;
+                presence_at(observed, obs, &path, coverage)?;
                 classify_at(
                     &mut fields,
                     &mut consumed,
@@ -251,15 +394,74 @@ pub fn evaluate(
                     &path,
                     ef.compare,
                 );
+                paths.push(path);
+            }
+            if i.is_none() || o.is_none() {
+                only_one_side.push(paths);
             }
         }
+        let list_coverage = obs.coverage(&legacy_name(&cp.path));
+        check_ancestors(obs, list_coverage, &enclosing(&cp.path))?;
+        // the entries above the list agree with the observed value also where no element leads a check through them
+        outer_presence_at(observed, obs, &cp.path)?;
+        judge_list(
+            &mut fields,
+            &mut consumed,
+            &cp.path,
+            ListFacts {
+                coverage: list_coverage,
+                intent_present: present[0],
+                observed_present: present[1],
+                elements: union.len(),
+                observed_ids: elements[1].keys().cloned().collect(),
+                only_one_side: &only_one_side,
+            },
+        )?;
     }
 
-    ObjectVerdict {
+    Ok(ObjectVerdict {
         object: aggregate(&fields),
         fields,
         consumed,
+    })
+}
+
+/// [`check_selectors`] for a path read from the two root objects.
+fn selectors_at(
+    intent: &MaterializedObject,
+    observed: &MaterializedObject,
+    path: &str,
+) -> Result<(), Refusal> {
+    let segs = segments(path);
+    let Some((first, rest)) = segs.split_first() else {
+        return Ok(());
+    };
+    check_selectors([intent, observed].map(|r| resolve_path(r, first)), rest)
+}
+
+/// Every entry on the way to a path, and the coverage of the path itself, say the same as the observed value.
+fn presence_at(
+    observed: &MaterializedObject,
+    obs: &Observation,
+    path: &str,
+    coverage: Coverage,
+) -> Result<(), Refusal> {
+    outer_presence_at(observed, obs, path)?;
+    check_presence(coverage, resolve_path(observed, path).is_some())
+}
+
+/// The recorded entries of the paths around a path say the same as the observed value.
+fn outer_presence_at(
+    observed: &MaterializedObject,
+    obs: &Observation,
+    path: &str,
+) -> Result<(), Refusal> {
+    for a in legacy_outer(&legacy_name(path)) {
+        if let Some(c) = obs.recorded(&a) {
+            check_presence(c, resolve_path(observed, &a).is_some())?;
+        }
     }
+    Ok(())
 }
 
 /// Review-caught on PR #41: with two coverage sources for the same
@@ -292,13 +494,13 @@ pub fn evaluate(
 fn scalar_coverage(observed: &MaterializedObject, path: &str, obs: &Observation) -> Coverage {
     let key = path.trim_matches('/');
     if key.is_empty() || key.contains('/') || key.contains('{') {
-        return obs.coverage(path);
+        return obs.coverage(&legacy_name(path));
     }
     match observed.get(key).map(|f| &f.evidence) {
         Some(FieldEvidence::Observation(cf) | FieldEvidence::DerivedObservation(cf)) => {
             cf.coverage()
         }
-        _ => obs.coverage(path),
+        _ => obs.coverage(&legacy_name(path)),
     }
 }
 
@@ -337,7 +539,8 @@ fn classify_at(
 
 /// Ported from `conformance.go`'s `aggregate`: reduces per-field verdicts
 /// to the object verdict. Precedence: `Drift`/`NotComparable` >
-/// `Unobserved` > `Conformant`.
+/// `Unobserved` > `Conformant`; with no field verdict at all nothing was
+/// compared, which is `Incomplete`.
 #[must_use]
 pub fn aggregate(fields: &BTreeMap<String, FieldVerdict>) -> ObjectConformance {
     let mut has_drift = false;
@@ -351,7 +554,7 @@ pub fn aggregate(fields: &BTreeMap<String, FieldVerdict>) -> ObjectConformance {
     }
     if has_drift {
         ObjectConformance::Drift
-    } else if has_unobserved {
+    } else if has_unobserved || fields.is_empty() {
         ObjectConformance::Incomplete
     } else {
         ObjectConformance::Conformant
@@ -654,6 +857,7 @@ mod tests {
         for p in [
             "/shape",
             "/memory_gb",
+            "/network_interfaces",
             "/network_interfaces/{name=nic-0}/subnet",
             "/network_interfaces/{name=nic-1}/subnet",
         ] {
@@ -767,6 +971,7 @@ mod tests {
         let mut obs = Observation::new();
         for p in [
             "/shape",
+            "/network_interfaces",
             "/network_interfaces/{name=nic-0}/subnet",
             "/network_interfaces/{name=nic-1}/subnet",
         ] {
@@ -939,6 +1144,7 @@ mod tests {
         let intent = map(&[("nics", Value::Seq(vec![nic("prod-a")]))]);
         let observed = map(&[("nics", Value::Seq(vec![nic("prod-WRONG")]))]);
         let mut obs = Observation::new();
+        obs.set("/nics", Coverage::Observed);
         obs.set("/nics/{name=nic-0,zone=eu}/subnet", Coverage::Observed);
 
         let verdict = evaluate(

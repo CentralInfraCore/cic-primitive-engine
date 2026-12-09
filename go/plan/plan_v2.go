@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/CentralInfraCore/cic-primitive-engine/go/conformance"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/elemid"
@@ -61,8 +62,11 @@ func (r *Refusal) Error() string {
 
 // fieldNames reads a path of ADR 0006 field segments only ("$.a.b") and returns the names.
 func fieldNames(path string) ([]string, bool) {
+	if len(path) > MaxPathBytes || !utf8.ValidString(path) {
+		return nil, false
+	}
 	segs, err := pathtext.Parse(path)
-	if err != nil || len(segs) == 0 {
+	if err != nil || len(segs) == 0 || len(segs) > MaxPathSegments {
 		return nil, false
 	}
 	names := make([]string, len(segs))
@@ -76,7 +80,7 @@ func fieldNames(path string) ([]string, bool) {
 }
 
 // Validate checks the plan without panicking: every path is the strict canonical text of field segments, no path repeats, the
-// compare types are valid and every collection declares a key.
+// compare types are valid and every collection declares a key and at least one compared element field.
 func (cp ConformancePlanV2) Validate() *Refusal {
 	bad := func(format string, a ...interface{}) *Refusal {
 		return &Refusal{Code: CodePlanInvalid, Detail: fmt.Sprintf(format, a...)}
@@ -94,16 +98,32 @@ func (cp ConformancePlanV2) Validate() *Refusal {
 		}
 		seen[fp.Path] = true
 	}
+	var all []string
+	for _, fp := range cp.Scalars {
+		all = append(all, fp.Path)
+	}
 	for _, c := range cp.Collections {
 		if _, ok := fieldNames(c.Path); !ok {
 			return bad("collection path %q is not a canonical field path", c.Path)
 		}
+		all = append(all, c.Path)
+	}
+	if outer, inner, found := nested(all, enclosingV2); found {
+		return bad("path %q lies inside path %q", inner, outer)
+	}
+	for _, c := range cp.Collections {
 		if seen[c.Path] {
 			return bad("path %q is planned twice", c.Path)
 		}
 		seen[c.Path] = true
 		if len(c.Keys) == 0 {
 			return bad("collection %q declares no key", c.Path)
+		}
+		if why := elemid.CheckDeclaration(c.Keys); why != "" {
+			return bad("collection %q: %s", c.Path, why)
+		}
+		if len(c.Elements) == 0 {
+			return bad("collection %q compares no element field", c.Path)
 		}
 		inner := map[string]bool{}
 		for _, ef := range c.Elements {
@@ -117,6 +137,13 @@ func (cp ConformancePlanV2) Validate() *Refusal {
 				return bad("element path %q of %q is planned twice", ef.Path, c.Path)
 			}
 			inner[ef.Path] = true
+		}
+		var fields []string
+		for _, ef := range c.Elements {
+			fields = append(fields, ef.Path)
+		}
+		if outer, in, found := nested(fields, enclosingV2); found {
+			return bad("element path %q of %q lies inside element path %q", in, c.Path, outer)
 		}
 	}
 	return nil
@@ -163,16 +190,6 @@ func scalarCoverageV2(observed materialized.MaterializedObject, path string, nam
 	return obs.Coverage(path)
 }
 
-// elementsOf reads the elements of a keyed list: none when the list is absent or not a list.
-func elementsOf(root materialized.MaterializedObject, names []string) []interface{} {
-	v, ok := resolveV2(root, names)
-	if !ok {
-		return nil
-	}
-	list, _ := v.([]interface{})
-	return list
-}
-
 // EvaluateV2 produces the object verdict under the protocol 2 plan. The element identities of the intent list and of the observed
 // list are checked SEPARATELY and BEFORE any comparison (a duplicate, a missing or null key, a wrong key type, a value outside the
 // profile refuse the whole request); the elements then correspond by the byte equality of their identity text.
@@ -182,6 +199,9 @@ func EvaluateV2(
 	cp ConformancePlanV2,
 	profile elemid.Profile,
 ) (ObjectVerdict, *Refusal) {
+	if r := checkNumbers(intent, observed); r != nil {
+		return ObjectVerdict{}, r
+	}
 	if r := cp.Validate(); r != nil {
 		return ObjectVerdict{}, r
 	}
@@ -190,7 +210,33 @@ func EvaluateV2(
 
 	for _, fp := range cp.Scalars {
 		names, _ := fieldNames(fp.Path)
+		for _, side := range []struct {
+			name string
+			root materialized.MaterializedObject
+		}{{"intent", intent}, {"observed", observed}} {
+			if r := checkPath(side.root, names, side.name, fp.Path); r != nil {
+				return ObjectVerdict{}, r
+			}
+		}
 		coverage := scalarCoverageV2(observed, fp.Path, names, obs)
+		if r := checkAncestors(obs, fp.Path, coverage, enclosingV2(fp.Path)); r != nil {
+			return ObjectVerdict{}, r
+		}
+		for k := 1; k < len(names); k++ {
+			if a, ok := fieldPath(names[:k]); ok {
+				if c, recorded := obs.Recorded(a); recorded {
+					_, present := resolveV2(observed, names[:k])
+					if r := checkPresence(c, present, a); r != nil {
+						return ObjectVerdict{}, r
+					}
+				}
+			}
+		}
+		if _, present := resolveV2(observed, names); true {
+			if r := checkPresence(coverage, present, fp.Path); r != nil {
+				return ObjectVerdict{}, r
+			}
+		}
 		iv, iPresent := resolveV2(intent, names)
 		ov, _ := resolveV2(observed, names)
 		fields[fp.Path] = conformance.ClassifyFieldValue(coverage, iPresent, iv, ov, fp.Compare)
@@ -200,11 +246,20 @@ func EvaluateV2(
 	for _, coll := range cp.Collections {
 		names, _ := fieldNames(coll.Path)
 		sides := map[string]map[string]map[string]interface{}{}
+		present := map[string]bool{}
 		for _, side := range []struct {
 			name string
 			root materialized.MaterializedObject
 		}{{"intent", intent}, {"observed", observed}} {
-			list := elementsOf(side.root, names)
+			if r := checkPath(side.root, names, side.name, coll.Path); r != nil {
+				return ObjectVerdict{}, r
+			}
+			value, found := resolveV2(side.root, names)
+			list, there, r := listAt(value, found, side.name, coll.Path)
+			if r != nil {
+				return ObjectVerdict{}, r
+			}
+			present[side.name] = there
 			res := elemid.Identities(coll.Keys, list, profile)
 			if res.Code != "" {
 				return ObjectVerdict{}, &Refusal{Code: res.Code, Side: side.name, Detail: fmt.Sprintf("the %s list at %s", side.name, coll.Path)}
@@ -226,35 +281,87 @@ func EvaluateV2(
 			sorted = append(sorted, id)
 		}
 		sort.Strings(sorted)
+		var onlyOneSide [][]string
 		for _, id := range sorted {
+			var paths []string
 			for _, ef := range coll.Elements {
-				path, ok := elementPath(coll.Path, id, ef.Path)
+				enames, _ := fieldNames(ef.Path)
+				path, ok := elementPath(coll.Path, id, enames...)
 				if !ok {
 					return ObjectVerdict{}, &Refusal{Code: CodePlanInvalid, Detail: fmt.Sprintf("no canonical path for %s %s %s", coll.Path, id, ef.Path)}
 				}
-				enames, _ := fieldNames(ef.Path)
+				for _, side := range []string{"intent", "observed"} {
+					if e, ok := sides[side][id]; ok {
+						if r := checkParents(map[string]interface{}(e), enames, side, path); r != nil {
+							return ObjectVerdict{}, r
+						}
+					}
+				}
 				iv, iPresent := walk(map[string]interface{}(sides["intent"][id]), enames)
-				ov, _ := walk(map[string]interface{}(sides["observed"][id]), enames)
+				element, there := sides["observed"][id]
+				ov, present := walk(map[string]interface{}(element), enames)
 				coverage := obs.Coverage(path)
+				if r := checkAncestors(obs, path, coverage, enclosingV2(path)); r != nil {
+					return ObjectVerdict{}, r
+				}
+				// the entry of the element itself, and of every object between it and the field
+				for k := 0; k < len(enames); k++ {
+					if a, ok := elementPath(coll.Path, id, enames[:k]...); ok {
+						if c, recorded := obs.Recorded(a); recorded {
+							_, found := walk(map[string]interface{}(element), enames[:k])
+							if r := checkPresence(c, there && found, a); r != nil {
+								return ObjectVerdict{}, r
+							}
+						}
+					}
+				}
+				if r := checkPresence(coverage, there && present, path); r != nil {
+					return ObjectVerdict{}, r
+				}
 				fields[path] = conformance.ClassifyFieldValue(coverage, iPresent, iv, ov, ef.Compare)
 				consumed[path] = fromCoverage(coverage, ov)
+				paths = append(paths, path)
 			}
+			_, inIntent := sides["intent"][id]
+			_, inObserved := sides["observed"][id]
+			if !inIntent || !inObserved {
+				onlyOneSide = append(onlyOneSide, paths)
+			}
+		}
+		observedIDs := make([]string, 0, len(sides["observed"]))
+		for id := range sides["observed"] {
+			observedIDs = append(observedIDs, id)
+		}
+		listCoverage := obs.Coverage(coll.Path)
+		if r := checkAncestors(obs, coll.Path, listCoverage, enclosingV2(coll.Path)); r != nil {
+			return ObjectVerdict{}, r
+		}
+		// the entries above the list agree with the observed value also where no element leads a check through them
+		listNames, _ := fieldNames(coll.Path)
+		for k := 1; k < len(listNames); k++ {
+			if a, ok := fieldPath(listNames[:k]); ok {
+				if c, recorded := obs.Recorded(a); recorded {
+					_, there := resolveV2(observed, listNames[:k])
+					if r := checkPresence(c, there, a); r != nil {
+						return ObjectVerdict{}, r
+					}
+				}
+			}
+		}
+		if r := judgeList(fields, consumed, coll.Path, listCoverage, present["intent"], present["observed"], len(sorted), observedIDs, onlyOneSide); r != nil {
+			return ObjectVerdict{}, r
 		}
 	}
 	return ObjectVerdict{Object: aggregate(fields), Fields: fields, Consumed: consumed}, nil
 }
 
-// elementPath is the canonical path of an element field: the list path, the identity selector, the element field names.
-func elementPath(collPath, identity, elementFieldPath string) (string, bool) {
+// elementPath is the canonical path of an element, or of a field below it: the list path, the identity selector, the names.
+func elementPath(collPath, identity string, names ...string) (string, bool) {
 	segs, err := pathtext.Parse(collPath + identity)
 	if err != nil {
 		return "", false
 	}
-	rest, ok := fieldNames(elementFieldPath)
-	if !ok {
-		return "", false
-	}
-	for _, n := range rest {
+	for _, n := range names {
 		segs = append(segs, pathtext.Seg{Field: n})
 	}
 	text, ferr := pathtext.Format(segs)
@@ -262,4 +369,14 @@ func elementPath(collPath, identity, elementFieldPath string) (string, bool) {
 		return "", false
 	}
 	return text, true
+}
+
+// fieldPath is the canonical text of a path of field names.
+func fieldPath(names []string) (string, bool) {
+	segs := make([]pathtext.Seg, len(names))
+	for i, n := range names {
+		segs[i] = pathtext.Seg{Field: n}
+	}
+	text, err := pathtext.Format(segs)
+	return text, err == nil
 }

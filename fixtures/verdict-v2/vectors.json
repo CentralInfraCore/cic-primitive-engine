@@ -39,113 +39,113 @@
   },
   {
    "name": "V02-00",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:a548d8729cf85b2354c84526c822a0a7eeec7129084de6deeda95eac57ecac86",
+     "request_digest": "sha256:b89d333b7d6df82bc2b51712f71a47c9adf0d23ded8e2c47beb3eea9c15e192e",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:29f6d50451538abb8707e14e37c1bcc1dc32afec1df113fb576437d52c124df1",
       "fields": {
-       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "NOT_COMPARABLE",
+       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "DRIFT",
        "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value": "NOT_COMPARABLE"
       },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
       "object": "DRIFT",
-      "observation_digest": "sha256:5975f38525899f16b3ad5f109da6b7232dc63708bae27cb9199ec15372616099",
+      "observation_digest": "sha256:415c6bb2de40eb85fe84443f13d4cd9475cd4f6ec8ffab648415437d9f8c060d",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:12554381ddceb6830ae58cbb22b2fc3077b2ae0924e46a4c1b61bf6ca80c5326"
+     "verdict_digest": "sha256:a9707c9bf5053c81971209ceb9e9ee28acc6b3059130e5c88ff56b39f140849b"
     }
    }
   },
   {
    "name": "V02-01",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:a548d8729cf85b2354c84526c822a0a7eeec7129084de6deeda95eac57ecac86",
+     "request_digest": "sha256:b89d333b7d6df82bc2b51712f71a47c9adf0d23ded8e2c47beb3eea9c15e192e",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:29f6d50451538abb8707e14e37c1bcc1dc32afec1df113fb576437d52c124df1",
       "fields": {
-       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "NOT_COMPARABLE",
+       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "DRIFT",
        "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value": "NOT_COMPARABLE"
       },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
       "object": "DRIFT",
-      "observation_digest": "sha256:5975f38525899f16b3ad5f109da6b7232dc63708bae27cb9199ec15372616099",
+      "observation_digest": "sha256:415c6bb2de40eb85fe84443f13d4cd9475cd4f6ec8ffab648415437d9f8c060d",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:12554381ddceb6830ae58cbb22b2fc3077b2ae0924e46a4c1b61bf6ca80c5326"
+     "verdict_digest": "sha256:a9707c9bf5053c81971209ceb9e9ee28acc6b3059130e5c88ff56b39f140849b"
     }
    }
   },
   {
    "name": "V02-10",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:a548d8729cf85b2354c84526c822a0a7eeec7129084de6deeda95eac57ecac86",
+     "request_digest": "sha256:b89d333b7d6df82bc2b51712f71a47c9adf0d23ded8e2c47beb3eea9c15e192e",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:29f6d50451538abb8707e14e37c1bcc1dc32afec1df113fb576437d52c124df1",
       "fields": {
-       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "NOT_COMPARABLE",
+       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "DRIFT",
        "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value": "NOT_COMPARABLE"
       },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
       "object": "DRIFT",
-      "observation_digest": "sha256:5975f38525899f16b3ad5f109da6b7232dc63708bae27cb9199ec15372616099",
+      "observation_digest": "sha256:415c6bb2de40eb85fe84443f13d4cd9475cd4f6ec8ffab648415437d9f8c060d",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:12554381ddceb6830ae58cbb22b2fc3077b2ae0924e46a4c1b61bf6ca80c5326"
+     "verdict_digest": "sha256:a9707c9bf5053c81971209ceb9e9ee28acc6b3059130e5c88ff56b39f140849b"
     }
    }
   },
   {
    "name": "V02-11",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"name\":\"a\",\"zone\":\"b,zone=c\",\"value\":\"x\"}]},\"observed\":{\"tags\":[{\"name\":\"a,zone=b\",\"zone\":\"c\",\"value\":\"x\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{name=\\\"a\\\",zone=\\\"b,zone=c\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{name=\\\"a,zone=b\\\",zone=\\\"c\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"zone\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:a548d8729cf85b2354c84526c822a0a7eeec7129084de6deeda95eac57ecac86",
+     "request_digest": "sha256:b89d333b7d6df82bc2b51712f71a47c9adf0d23ded8e2c47beb3eea9c15e192e",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:29f6d50451538abb8707e14e37c1bcc1dc32afec1df113fb576437d52c124df1",
       "fields": {
-       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "NOT_COMPARABLE",
+       "$.tags[{name=\"a\",zone=\"b,zone=c\"}].value": "DRIFT",
        "$.tags[{name=\"a,zone=b\",zone=\"c\"}].value": "NOT_COMPARABLE"
       },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
       "object": "DRIFT",
-      "observation_digest": "sha256:5975f38525899f16b3ad5f109da6b7232dc63708bae27cb9199ec15372616099",
+      "observation_digest": "sha256:415c6bb2de40eb85fe84443f13d4cd9475cd4f6ec8ffab648415437d9f8c060d",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:12554381ddceb6830ae58cbb22b2fc3077b2ae0924e46a4c1b61bf6ca80c5326"
+     "verdict_digest": "sha256:a9707c9bf5053c81971209ceb9e9ee28acc6b3059130e5c88ff56b39f140849b"
     }
    }
   },
@@ -331,12 +331,12 @@
   },
   {
    "name": "conformant",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"owner\",\"value\":\"net\"},{\"key\":\"env\",\"value\":\"prod\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:fdeaf09d3d6c721db1f876e61b24f15712ad0691334ccda9a87ed2eb0e8e9403",
+     "request_digest": "sha256:bbfd4bd3382622055ab0fdd0f8dd0db37c4485df3ddf050abfbcbc23e5a15284",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -351,20 +351,20 @@
       "object": "CONFORMANT",
       "observation_digest": "sha256:0745f2dbef56148d83f1d717d924c0716d9166e24bc9f3452fee3f84c3ce4732",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:1f9b81daee98816e9e4ac2f8d4e9d708a042b5a2aa815003591775f16e99f5fd"
+     "verdict_digest": "sha256:cad3228e83c8bc8be229a197addebaf040fc7596ccf250384c31f12f21751cec"
     }
    }
   },
   {
    "name": "drift",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"dev\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"dev\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:2159a4a5a6a9687d442a51413d107f36c3d0bee94527a783312a057129d82c79",
+     "request_digest": "sha256:e5a271ccff39198907e6d73ed40eeac37d6c5565f6ca24efbce83ac31f412c5f",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -379,20 +379,20 @@
       "object": "DRIFT",
       "observation_digest": "sha256:1f55939fbfc2a3d68ae96b9a688c1a01e7e1a034b373b40d2f9db3b237e2c604",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:bde1044a58999376ec83949627e76dd7a979bc968fe74bff9ce38a28df68cb6a"
+     "verdict_digest": "sha256:7b68ebb24b4a6cb1c4510c3c16add8c23247c11b1e3e48b9ac2846419cd3ae2c"
     }
    }
   },
   {
    "name": "unobserved-element",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"unobserved\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"unobserved\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:8062353658f9acf8167b905ca02a5f942b86d8b26295d0777517576e599a4f34",
+     "request_digest": "sha256:8dc51332aef85df788452cacadd0ac8b49312c9675274e72f6b4149995c01c7a",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -407,20 +407,20 @@
       "object": "INCOMPLETE",
       "observation_digest": "sha256:285d52c23a14b542ff1829bedaa596dcb08db1a7dd5c8f6ce7a22edaec719b6c",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:4edbf45e96d1086f853c76a5267e5350f6bbc25b51d1bca69f44ec7b20bd6615"
+     "verdict_digest": "sha256:04be617540c26b0e39dd4aa6c75b2524061b50c9aa8aeb4f3b18cef594ea0968"
     }
    }
   },
   {
    "name": "absent-element",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"unknown\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"unknown\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:e8f4cff23a34bc8ecf2bb0fa561f207b9ccb88f1de3e7fab760efbf69f61fdd6",
+     "request_digest": "sha256:e0924f374fffb5591fb296f442b35b0373e77ea4848e81cf8a9d10a67be12191",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -435,9 +435,9 @@
       "object": "DRIFT",
       "observation_digest": "sha256:98b5287a198bc2b0aed392c7f77696fe062dafcc68323a8a31bb00df21c0b4b8",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:e6e48a9390b5d5ac7a528b3b7f9a71483c7f36959350eaed1ea04cc3ab56d040"
+     "verdict_digest": "sha256:f87871ef78343ed82dd74e230a5288e2f53fc7d650f9ea555f80d883e7a56cc7"
     }
    }
   },
@@ -464,20 +464,20 @@
       "object": "DRIFT",
       "observation_digest": "sha256:dd01658847161d45421dfb26adecbd1ab0f346e49256ca9d2f54776330bacb1a",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:e729f7bbda44c89c6f0319b68458226102b5a442425da744f3537526192e5397"
+     "verdict_digest": "sha256:13d7bcc9796876b98f184b7e864533accc66c40f530e58a4e7a89832cb547db2"
     }
    }
   },
   {
    "name": "scalar-coverage-from-observation",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5,\"dns\":\"x\"},\"observed\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5,\"dns\":\"x\"},\"observation\":[{\"path\":\"$.cidr_block\",\"coverage\":\"observed\"},{\"path\":\"$.n\",\"coverage\":\"unobserved\"},{\"path\":\"$.dns\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.cidr_block\",\"compare\":\"exact\"},{\"path\":\"$.n\",\"compare\":\"numeric\"},{\"path\":\"$.dns\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5,\"dns\":\"x\"},\"observed\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5},\"observation\":[{\"path\":\"$.cidr_block\",\"coverage\":\"observed\"},{\"path\":\"$.n\",\"coverage\":\"unobserved\"},{\"path\":\"$.dns\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.cidr_block\",\"compare\":\"exact\"},{\"path\":\"$.n\",\"compare\":\"numeric\"},{\"path\":\"$.dns\",\"compare\":\"exact\"}],\"collections\":[]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:d1feb375f796f6eb58be580156767d9c7dcdbf276a3c3357a021a865bb800dcc",
+     "request_digest": "sha256:bd636e9f9181ddc4ee74cb70421cf8babbab905aa17838fcc05e14dd2c701d4b",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -493,20 +493,20 @@
       "object": "DRIFT",
       "observation_digest": "sha256:9fd427757b2120d918f16961299fc45d9fe7ece899b3f1f38eb3a4f23c410eb6",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:7c8846f79c05ea8d9aacaaaa5ce13ed2e92cab2720eb95cfc7f0843db510921e"
+     "verdict_digest": "sha256:201e0ae9d96fe041d8ab223c470f2684bd6b66947347eb73993f54a9bf4daa8a"
     }
    }
   },
   {
    "name": "integer-keys",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"v\":[{\"vlan_id\":100,\"x\":\"a\"},{\"vlan_id\":-3,\"x\":\"b\"}]},\"observed\":{\"v\":[{\"vlan_id\":-3,\"x\":\"b\"},{\"vlan_id\":100,\"x\":\"a\"}]},\"observation\":[{\"path\":\"$.v[{vlan_id=100}].x\",\"coverage\":\"observed\"},{\"path\":\"$.v[{vlan_id=-3}].x\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.v\",\"keys\":[{\"name\":\"vlan_id\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.x\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"v\":[{\"vlan_id\":100,\"x\":\"a\"},{\"vlan_id\":-3,\"x\":\"b\"}]},\"observed\":{\"v\":[{\"vlan_id\":-3,\"x\":\"b\"},{\"vlan_id\":100,\"x\":\"a\"}]},\"observation\":[{\"path\":\"$.v\",\"coverage\":\"observed\"},{\"path\":\"$.v[{vlan_id=100}].x\",\"coverage\":\"observed\"},{\"path\":\"$.v[{vlan_id=-3}].x\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.v\",\"keys\":[{\"name\":\"vlan_id\",\"type\":\"integer\"}],\"elements\":[{\"path\":\"$.x\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:f317d8f35f6c69b64f4c6257c7d5255656fa5679b564161264c9ed5dc639a1cc",
+     "request_digest": "sha256:7937c20a8ca0d5f78b293adbe7d7fe5354a232537ce8d68f3630c4a71d27cd7f",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -521,20 +521,20 @@
       "object": "CONFORMANT",
       "observation_digest": "sha256:137056a271391a1c2c1fd695f2239537eb9d301e04057600b20875a4bec711ed",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:38ff2f83ed5366c7a32af597f35d51fe848d99541195bb9b1ead610462f9c9c0"
+     "verdict_digest": "sha256:2bc2b31f5d7c51e11572d38847f4bba27771062d8ad97eea2c7f4cf2f718da95"
     }
    }
   },
   {
    "name": "composite-and-nested",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":{\"tags\":[{\"n\":\"a\",\"z\":\"e,u\",\"q\":{\"w\":1}}]}},\"observed\":{\"a\":{\"tags\":[{\"n\":\"a\",\"z\":\"e,u\",\"q\":{\"w\":1}}]}},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"},{\"path\":\"$.a.tags[{n=\\\"a\\\",z=\\\"e,u\\\"}].q.w\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.a.tags\",\"keys\":[{\"name\":\"n\",\"type\":\"string\"},{\"name\":\"z\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.q.w\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":{\"tags\":[{\"n\":\"a\",\"z\":\"e,u\",\"q\":{\"w\":1}}]}},\"observed\":{\"a\":{\"tags\":[{\"n\":\"a\",\"z\":\"e,u\",\"q\":{\"w\":1}}]}},\"observation\":[{\"path\":\"$.a.tags\",\"coverage\":\"observed\"},{\"path\":\"$.a\",\"coverage\":\"observed\"},{\"path\":\"$.a.tags[{n=\\\"a\\\",z=\\\"e,u\\\"}].q.w\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.a.tags\",\"keys\":[{\"name\":\"n\",\"type\":\"string\"},{\"name\":\"z\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.q.w\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:fd81e27af861f0bd4c61f9bc3808370dbf28e59e445ff938f07b260553da23c5",
+     "request_digest": "sha256:2eb77ddc72f16c70ffbe0545425372bacb88a69903e839c14ea1a3de6834aaea",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
@@ -548,34 +548,36 @@
       "object": "CONFORMANT",
       "observation_digest": "sha256:8b619e5af8312ddeb1e5179a79484e201c2a5968be76ecd8fba14a5e4eb6848d",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:b0a6e5c34f1b0d53eb67fcddb4bf81e35f68847a1bc2e90742d38847be577809"
+     "verdict_digest": "sha256:5c2f51ab9781230cd9ef500cf598e640e1d5c9a8e554f832ed91247bf35182fc"
     }
    }
   },
   {
    "name": "empty-lists",
-   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[]},\"observed\":{\"tags\":[]},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[]},\"observed\":{\"tags\":[]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
    "expect": {
     "exit": 0,
     "response": {
      "protocol": 2,
-     "request_digest": "sha256:276762d2b4b268295441c12813aaa5fb2c656127e137ece27f355108d688588b",
+     "request_digest": "sha256:8e49f8a3980c233657605cdd8be02085273c9591cdefaf1ae9def55a44aae78e",
      "path_scheme": "cic-path/1",
      "identity_scheme": "cic-elemid/1",
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:c0beecdc54e0c2fef210f377e48732382220d688077458a9a999c2dc51ec19a9",
-      "fields": {},
+      "fields": {
+       "$.tags": "CONFORMANT"
+      },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
       "object": "CONFORMANT",
-      "observation_digest": "sha256:01f2f9c28aa1d4d36a81ff042620b6677d25bf07c2bf4acc37b58658778a4fca",
+      "observation_digest": "sha256:05dfe90bcc3eb19541044e7f6efa30cf86c446f65d3e8aaa6d441ae2b991d4fb",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:3bb597bc85d12dcb7d6cc0b2df74ac69a0beb2306846a6e5a259841e04d7ee27"
+     "verdict_digest": "sha256:55d1335e644106d0b21c16286b0fe46fff2b120dbe35097b496812b868878e96"
     }
    }
   },
@@ -592,15 +594,17 @@
      "profile": "cic-poc-numeric/1",
      "verdict": {
       "conformance_plan_digest": "sha256:c0beecdc54e0c2fef210f377e48732382220d688077458a9a999c2dc51ec19a9",
-      "fields": {},
+      "fields": {
+       "$.tags": "UNOBSERVED"
+      },
       "identity_scheme": "cic-elemid/1",
       "numeric_profile": "cic-poc-numeric/1",
-      "object": "CONFORMANT",
-      "observation_digest": "sha256:01f2f9c28aa1d4d36a81ff042620b6677d25bf07c2bf4acc37b58658778a4fca",
+      "object": "INCOMPLETE",
+      "observation_digest": "sha256:90bf0a4934ebea5b1b1d90e354b52fc34c988bc43d711da069fc6600d683115f",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:3bb597bc85d12dcb7d6cc0b2df74ac69a0beb2306846a6e5a259841e04d7ee27"
+     "verdict_digest": "sha256:69242e1c39a2a9398e4d47c9d646f5f3400d405032e4e136b62f15131088a60a"
     }
    }
   },
@@ -688,9 +692,9 @@
       "object": "DRIFT",
       "observation_digest": "sha256:b022d85643422483942d361099357b665dfa771a8b5b84687f85d4ea29431977",
       "path_scheme": "cic-path/1",
-      "verdict_schema_version": 2
+      "verdict_schema_version": 4
      },
-     "verdict_digest": "sha256:efecfe22d247553c65d86f46f34ea9550f67d41d82263e57b41952363eee2565"
+     "verdict_digest": "sha256:da180ba87ac687fb211f36551100c6fa595841c17dd718b6361ea341ff4ed81e"
     }
    }
   },
@@ -800,6 +804,24 @@
     "exit": 3,
     "code": "E_REQUEST_INVALID",
     "side": ""
+   }
+  },
+  {
+   "name": "absent-element-value-still-there",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observed\":{\"tags\":[{\"key\":\"env\",\"value\":\"prod\"},{\"key\":\"owner\",\"value\":\"net\"}]},\"observation\":[{\"path\":\"$.tags\",\"coverage\":\"observed\"},{\"path\":\"$.tags[{key=\\\"env\\\"}].value\",\"coverage\":\"absent\"},{\"path\":\"$.tags[{key=\\\"owner\\\"}].value\",\"coverage\":\"unknown\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.tags\",\"keys\":[{\"name\":\"key\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.value\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_COVERAGE_CONTRADICTION",
+    "side": "observed"
+   }
+  },
+  {
+   "name": "scalar-coverage-from-observation-value-still-there",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5,\"dns\":\"x\"},\"observed\":{\"cidr_block\":\"10.0.0.0/16\",\"n\":5,\"dns\":\"x\"},\"observation\":[{\"path\":\"$.cidr_block\",\"coverage\":\"observed\"},{\"path\":\"$.n\",\"coverage\":\"unobserved\"},{\"path\":\"$.dns\",\"coverage\":\"absent\"}],\"plan\":{\"scalars\":[{\"path\":\"$.cidr_block\",\"compare\":\"exact\"},{\"path\":\"$.n\",\"compare\":\"numeric\"},{\"path\":\"$.dns\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_COVERAGE_CONTRADICTION",
+    "side": "observed"
    }
   }
  ]

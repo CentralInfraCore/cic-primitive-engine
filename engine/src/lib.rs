@@ -224,6 +224,7 @@ pub mod conformance;
 pub mod digest_projection;
 pub mod elemid;
 pub mod error;
+pub mod lists;
 pub mod materialized;
 pub mod pathtext;
 pub mod plan;

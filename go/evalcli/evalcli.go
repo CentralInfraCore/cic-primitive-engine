@@ -32,7 +32,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"runtime/debug"
+	"sort"
+	"strings"
 
 	"github.com/CentralInfraCore/cic-primitive-engine/go/collection"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/conformance"
@@ -83,11 +86,15 @@ type Options struct {
 type Identity struct {
 	// Name is the program name.
 	Name string `json:"name"`
-	// Version is the adapter version.
+	// Version is EvaluatorVersion.
 	Version string `json:"version"`
 	// Source is the VCS revision the binary was built from ("unknown" if the build carries none).
 	Source string `json:"source"`
 }
+
+// EvaluatorVersion is the version of the evaluator both programs report. It changes when the same request can get another
+// answer (docs/EVAL-CLI.md, section "Versions"); the Rust command states the same value.
+const EvaluatorVersion = "0.3.0"
 
 // Self is the identity of this program.
 func Self() Identity {
@@ -99,7 +106,7 @@ func Self() Identity {
 			}
 		}
 	}
-	return Identity{Name: "cic-primitive-eval", Version: "0.1.0", Source: src}
+	return Identity{Name: "cic-primitive-eval", Version: EvaluatorVersion, Source: src}
 }
 
 // fieldPlanWire is one planned path and how it is compared.
@@ -132,7 +139,7 @@ type requestWire struct {
 type responseWire struct {
 	Protocol      int             `json:"protocol"`
 	Engine        Identity        `json:"engine"`
-	RequestDigest string          `json:"request_digest"`
+	RequestDigest string          `json:"request_digest,omitempty"`
 	Verdict       json.RawMessage `json:"verdict,omitempty"`
 	VerdictDigest string          `json:"verdict_digest,omitempty"`
 	Error         *errorWire      `json:"error,omitempty"`
@@ -164,11 +171,35 @@ func materialize(v map[string]interface{}, evidenceOf func(key string, val inter
 	return materialized.NewMaterializedObject(fields, keys)
 }
 
+// observationSet holds the paths an observation list has named, to refuse a second entry of one path.
+type observationSet map[string]bool
+
+// add records one entry: the coverage has to be one of the four, and the path (identity is the one form of it) named once.
+func (s observationSet) add(obs *conformance.Observation, identity, path, coverage string) error {
+	c := conformance.Coverage(coverage)
+	if !c.Valid() {
+		return fmt.Errorf("unknown coverage %q", coverage)
+	}
+	if s[identity] {
+		return fmt.Errorf("the observation names the path %q twice", path)
+	}
+	s[identity] = true
+	obs.Set(path, c)
+	return nil
+}
+
 // build turns a decoded request into the inputs of verdict.EvaluateAndBuild.
 func build(rq *requestWire) (plan.ConformancePlan, materialized.MaterializedObject, materialized.MaterializedObject, *conformance.Observation, error) {
 	obs := conformance.NewObservation()
+	entries := observationSet{}
 	for _, o := range rq.Observation {
-		obs.Set(o.Path, conformance.Coverage(o.Coverage))
+		if !plan.LegacyObservationPath(o.Path) {
+			return plan.ConformancePlan{}, materialized.MaterializedObject{}, materialized.MaterializedObject{}, nil, fmt.Errorf("the observation entry %q names no path", o.Path)
+		}
+		// every spelling of one path is one entry
+		if err := entries.add(obs, plan.LegacyName(o.Path), plan.LegacyName(o.Path), o.Coverage); err != nil {
+			return plan.ConformancePlan{}, materialized.MaterializedObject{}, materialized.MaterializedObject{}, nil, err
+		}
 	}
 	toPlan := func(fp fieldPlanWire) plan.FieldPlan {
 		return plan.FieldPlan{Path: fp.Path, Compare: conformance.CompareType(fp.Compare)}
@@ -192,13 +223,40 @@ func build(rq *requestWire) (plan.ConformancePlan, materialized.MaterializedObje
 	if err != nil {
 		return plan.ConformancePlan{}, materialized.MaterializedObject{}, materialized.MaterializedObject{}, nil, err
 	}
+	listKeys := map[string]bool{}
+	for _, c := range rq.Plan.Collections {
+		first, _, _ := strings.Cut(strings.Trim(c.Path, "/"), "/")
+		listKeys[first] = true
+	}
+	for _, fp := range rq.Plan.Scalars {
+		if first, _, nested := strings.Cut(strings.Trim(fp.Path, "/"), "/"); nested {
+			listKeys[first] = true
+		}
+	}
 	observed, err := materialize(rq.Observed, func(k string, val interface{}) materialized.FieldEvidence {
-		if _, isContainer := val.([]interface{}); isContainer {
+		// the value of a planned list stays readable whatever its coverage says, so that a wrong type cannot hide
+		if listKeys[k] {
 			return materialized.NewObservationFieldEvidence(conformance.CoverageObserved, val)
 		}
-		return materialized.NewObservationFieldEvidence(obs.Coverage("/"+k), val)
+		return materialized.NewObservationFieldEvidence(obs.Coverage(k), val)
 	})
 	return plan.ConformancePlan{Scalars: scalars, Collections: collections}, intent, observed, obs, err
+}
+
+// absentButThere names a planned top level field the observation calls absent while the request carries a value for it. Only
+// the wire can show this: the materialized object holds no value under a coverage other than observed.
+func absentButThere(observed map[string]interface{}, obs *conformance.Observation, planned map[string]string) (string, bool) {
+	names := make([]string, 0, len(planned))
+	for k := range planned {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		if _, there := observed[k]; there && obs.Coverage(planned[k]) == conformance.CoverageAbsent {
+			return planned[k], true
+		}
+	}
+	return "", false
 }
 
 // evaluate runs the engine on a decoded request; a malformed plan panics inside the engine and is reported as a rejection.
@@ -212,7 +270,22 @@ func evaluate(rq *requestWire) (v verdict.Verdict, err error) {
 			err = rejection{CodePlanInvalid, fmt.Sprint(r)}
 		}
 	}()
-	return verdict.EvaluateAndBuild(intent, observed, obs, cp)
+	cp.Validate()
+	planned := map[string]string{}
+	for _, fp := range cp.Scalars {
+		if name := plan.LegacyName(fp.Path); !strings.Contains(name, "/") {
+			planned[name] = name
+		}
+	}
+	if path, found := absentButThere(rq.Observed, obs, planned); found {
+		return verdict.Verdict{}, rejection{plan.CodeCoverageContradiction, path + " is covered absent and is there"}
+	}
+	v, err = verdict.EvaluateAndBuild(intent, observed, obs, cp)
+	var refusal *plan.Refusal
+	if errors.As(err, &refusal) {
+		return verdict.Verdict{}, rejection{refusal.Code, refusal.Detail}
+	}
+	return v, err
 }
 
 // rejection is an error with a protocol code.
@@ -220,6 +293,39 @@ type rejection struct{ code, message string }
 
 // Error renders the rejection.
 func (r rejection) Error() string { return r.code + ": " + r.message }
+
+// MaxNesting is the deepest container nesting a request document may have, counted from the root: the request object is level 1,
+// a member object or array of it level 2, and so on. A deeper document is E_REQUEST_INVALID in both programs (docs/EVAL-CLI.md).
+const MaxNesting = 256
+
+// nestsTooDeep reports whether the document opens more than MaxNesting containers at once. It reads the bytes only (a string is
+// skipped as a string), before any decoder sees them, so that the limit is the contract's and not a decoder's.
+func nestsTooDeep(raw []byte) bool {
+	depth, inString := 0, false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case inString:
+			if c == '\\' {
+				i++
+			} else if c == '"' {
+				inString = false
+			}
+		case c == '"':
+			inString = true
+		case c == '{' || c == '[':
+			depth++
+			if depth > MaxNesting {
+				return true
+			}
+		case c == '}' || c == ']':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return false
+}
 
 // Run reads one request from in, writes one response to out and returns the exit code.
 func Run(in io.Reader, out io.Writer, opts Options) int {
@@ -240,6 +346,12 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 		resp.RequestDigest = "" // the whole request was not read, so no digest can bind it
 		return reject(CodeRequestTooLarge, fmt.Sprintf("the request exceeds %d bytes", limit), ExitRejected)
 	}
+	if err := validText(raw); err != nil {
+		return reject(CodeRequestInvalid, err.Error(), ExitRejected)
+	}
+	if nestsTooDeep(raw) {
+		return reject(CodeRequestInvalid, fmt.Sprintf("the request nests deeper than %d container levels", MaxNesting), ExitRejected)
+	}
 	var hdr struct {
 		Protocol int `json:"protocol"`
 	}
@@ -256,11 +368,24 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 	if dec.More() || dec.InputOffset() != int64(len(bytes.TrimRight(raw, " \t\r\n"))) {
 		return reject(CodeRequestInvalid, "trailing data after the request document", ExitRejected)
 	}
+	// the decoder keeps the last of a repeated member and matches names without case: either would drop a value unseen
+	if err := unambiguous(raw, reflect.TypeOf(requestWire{})); err != nil {
+		return reject(CodeRequestInvalid, err.Error(), ExitRejected)
+	}
 	if rq.Protocol != Protocol {
 		return reject(CodeProtocol, fmt.Sprintf("the request speaks protocol %d, this program speaks %d", rq.Protocol, Protocol), ExitUsage)
 	}
 	if rq.Intent == nil || rq.Observed == nil {
 		return reject(CodeRequestInvalid, "intent and observed are required", ExitRejected)
+	}
+	// numbers are checked on the request as sent, before anything is evaluated or dropped by its coverage
+	for _, side := range []struct {
+		name  string
+		value map[string]interface{}
+	}{{"intent", rq.Intent}, {"observed", rq.Observed}} {
+		if at, why := collection.NumberFault(side.value); why != "" {
+			return reject(CodeRequestInvalid, "the "+side.name+": "+at+" "+why, ExitRejected)
+		}
 	}
 	v, err := evaluate(&rq)
 	if err != nil {

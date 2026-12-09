@@ -58,7 +58,8 @@ for `unknown` is *concept* (`conformance.rs` says so).
 ## The VCN slice, as pinned
 
 Nine vectors, per-path verdicts and object verdict equal to the fixture's `expected/verdict.fields.json` (checked by
-`fixtures/make_vcn_vectors.py --check`); the digests and the canonical string are what the engine computes. The plan digest is the
+`fixtures/make_vcn_vectors.py --check`, which also states the one addition since evaluator `0.2.0`: the vendored fixture does not
+cover the list `/tags`, so the generator adds that entry, and `vcn_not_found` and `vcn_transport_error` have `/tags` `UNOBSERVED`); the digests and the canonical string are what the engine computes. The plan digest is the
 same for all nine (`sha256:91ddfbd8c4c8469c4e95c6a76ed9b8ac4fb9830f62b7f7d52a4802b1a41d5fd6`).
 
 | Vector | Object | `observation_digest` |
@@ -70,8 +71,8 @@ same for all nine (`sha256:91ddfbd8c4c8469c4e95c6a76ed9b8ac4fb9830f62b7f7d52a480
 | `vcn_desired_absent_observed_present` | DRIFT | `sha256:610943f4497316182d62c2066546873e30a026f4ac33848b43171e4d6b567dec` |
 | `vcn_partial_read` | INCOMPLETE | `sha256:4b419234ae459f6caa3ad08900d0f9299f92b7f855e79d05aeeabe4c5c64efcd` |
 | `vcn_malformed_cidr` | INCOMPLETE | `sha256:462145a58a7f6cf0eda2c1389995a2930a9abe65734de3edb0bf0672fdaf1f4b` |
-| `vcn_not_found` | INCOMPLETE | `sha256:7283447d63df630fae2347150c584468a3480e66e477e51f0ffb4b2970d61874` |
-| `vcn_transport_error` | INCOMPLETE | `sha256:a7ca7c103862ba9fec9adde41ae2f75b316abcf67abd6d5e10ae4ba22521b298` |
+| `vcn_not_found` | INCOMPLETE | `sha256:9f4dc5e0f3a215031232d376b305d0da0518cb908e32d3b4bb57b64cabd2687e` |
+| `vcn_transport_error` | INCOMPLETE | `sha256:5d4c373fef578c396401ab5e43087b7dfc7b3dba29a58ec0528df990698685d4` |
 
 ## The open question: a planned path the intent does not declare
 
@@ -94,8 +95,9 @@ vector `oci_desired_absent_is_conformant` shows the *absent* half only (`OBSERVE
   object `INCOMPLETE`. The fixture lists coverage only for the intent's tag keys, so a real VCN with extra tags would need the
   environment to list those paths too (as `observed`; the intent side then resolves to null and the pair is `NOT_COMPARABLE`, the
   same question as below). Open for the owner. *concept.*
-* A collection that is wholly unobserved is expressed through the coverage of each element path (`vcn_not_found`); there is no
-  collection-level coverage. *implemented.*
+* A collection has a coverage of its own, the observation entry of the list path; a list that is not covered `observed` or
+  `absent` is `UNOBSERVED` under that path (evaluator `0.2.0`, `docs/EVAL-CLI.md`; `0.1.0` had no collection-level coverage).
+  *implemented.*
 
 ## The receipt verifier
 

@@ -10,6 +10,7 @@ use cic_primitive_engine::elemid::{KeyKind, KeySpec, Profile, POC_LIMIT};
 use cic_primitive_engine::materialized::{
     Capability, FieldEvidence, IntentEvidence, MaterializedField, MaterializedObject,
 };
+use cic_primitive_engine::pathtext::{self, Seg};
 use cic_primitive_engine::plan::{ConsumedField, FieldPlan};
 use cic_primitive_engine::plan_v2::{CollectionPlanV2, ConformancePlanV2};
 use cic_primitive_engine::reader::{self, Value};
@@ -151,17 +152,20 @@ fn materialize(
     fields: BTreeMap<String, Value>,
     observed: bool,
     obs: &Observation,
+    list_keys: &BTreeSet<&str>,
 ) -> Result<MaterializedObject, String> {
     let mut out = BTreeMap::new();
     let mut keys = BTreeSet::new();
     for (k, v) in fields {
         keys.insert(k.clone());
         let evidence = if observed {
-            if matches!(v, Value::Seq(_)) {
+            if list_keys.contains(k.as_str()) {
                 FieldEvidence::Observation(ConsumedField::Observed(v))
             } else {
-                let path = format!("$.{k}");
-                FieldEvidence::Observation(match obs.coverage(&path) {
+                // the evidence of a key is the entry of its canonical path; a name with no canonical writing has none
+                let covered = pathtext::format(&[Seg::Field(k.clone())])
+                    .map_or(Coverage::Unobserved, |path| obs.coverage(&path));
+                FieldEvidence::Observation(match covered {
                     Coverage::Observed => ConsumedField::Observed(v),
                     Coverage::Absent => ConsumedField::Absent,
                     Coverage::Unobserved => ConsumedField::Unobserved,
@@ -182,9 +186,58 @@ fn materialize(
     MaterializedObject::try_new(out, &keys).map_err(|e| e.to_string())
 }
 
-/// Reads one raw member as a decoded object.
-fn decode_object(raw: &RawValue) -> Option<BTreeMap<String, Value>> {
-    object_of(reader::parse(raw.get().as_bytes(), Stage::Read, "$", "member").ok()?)
+/// The member with every escaped surrogate pair written as the character it names: the reader takes each `\u` escape on its
+/// own and would refuse valid JSON that the Go command accepts. A surrogate without its pair is left, and refused.
+fn pair_surrogates(raw: &str) -> String {
+    let unit = |s: &str| {
+        let hex = s.strip_prefix("\\u")?.get(..4)?;
+        u32::from_str_radix(hex, 16).ok()
+    };
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let pair = unit(rest)
+            .filter(|h| (0xD800..0xDC00).contains(h))
+            .zip(rest.get(6..).and_then(unit))
+            .filter(|(_, l)| (0xDC00..0xE000).contains(l))
+            .and_then(|(h, l)| char::from_u32(0x1_0000 + ((h - 0xD800) << 10) + (l - 0xDC00)));
+        if let Some(c) = pair {
+            out.push(c);
+            rest = &rest[12..];
+        } else {
+            // the backslash and the character it escapes stay together, so that an escaped backslash starts nothing
+            let end = 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Why a raw member is not read as an object.
+enum ReadFault {
+    /// Its shape or text is wrong: not an object, a repeated member name, an unpaired surrogate escape.
+    Shape,
+    /// It is `null`: the member is there and holds nothing. Go decodes it to a missing member, which the command names after the protocol.
+    Null,
+    /// A number in it cannot be read (an underflow). The numeric profile names it, later, in the order of the refusals.
+    Number,
+}
+
+/// Reads one raw member as a decoded object. `null` is no object here, whatever the YAML reader makes of an empty document.
+fn decode_object(raw: &RawValue) -> Result<BTreeMap<String, Value>, ReadFault> {
+    if raw.get().trim() == "null" {
+        return Err(ReadFault::Null);
+    }
+    let text = tabs_to_spaces(&pair_surrogates(raw.get()));
+    match reader::parse(text.as_bytes(), Stage::Read, "$", "member") {
+        Ok(v) => object_of(v).ok_or(ReadFault::Shape),
+        Err(e) if e.rule == "R-READ-NUMBER-UNDERFLOW" => Err(ReadFault::Number),
+        Err(_) => Err(ReadFault::Shape),
+    }
 }
 
 /// The compare type named by a request.
@@ -207,6 +260,62 @@ fn coverage_of(s: &str) -> Option<Coverage> {
     }
 }
 
+/// The deepest container nesting a request document may have, counted from the root: the request object is level 1, a member
+/// object or array of it level 2, and so on. A deeper document is `E_REQUEST_INVALID` in both programs (docs/EVAL-CLI.md).
+const MAX_NESTING: usize = 256;
+
+/// Says whether the document opens more than `MAX_NESTING` containers at once. It reads the bytes only (a string is skipped as a
+/// string), before any decoder sees them, so that the limit is the contract's and not a decoder's.
+fn nests_too_deep(raw: &[u8]) -> bool {
+    let (mut depth, mut in_string, mut i) = (0usize, false, 0usize);
+    while i < raw.len() {
+        let c = raw[i];
+        if in_string {
+            if c == b'\\' {
+                i += 1;
+            } else if c == b'"' {
+                in_string = false;
+            }
+        } else if c == b'"' {
+            in_string = true;
+        } else if c == b'{' || c == b'[' {
+            depth += 1;
+            if depth > MAX_NESTING {
+                return true;
+            }
+        } else if (c == b'}' || c == b']') && depth > 0 {
+            depth -= 1;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Replaces the tabs between tokens by spaces (a tab is JSON whitespace, but the reader below speaks YAML, where it is not); a tab
+/// inside a string is left as it is.
+fn tabs_to_spaces(text: &str) -> String {
+    let (mut out, mut in_string, mut escaped) = (String::with_capacity(text.len()), false, false);
+    for ch in text.chars() {
+        let keep = if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            true
+        } else {
+            if ch == '"' {
+                in_string = true;
+            }
+            ch != '\t'
+        };
+        out.push(if keep { ch } else { ' ' });
+    }
+    out
+}
+
 /// Builds the response document of a verdict, or the refusal.
 fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
     let bad = |message: String| Refuse {
@@ -221,6 +330,10 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
         protocol: Option<i64>,
     }
     if let Ok(h) = serde_json::from_str::<Header>(raw) {
+        // a missing or null protocol is a malformed request, not another protocol (as in the Go command)
+        if h.protocol.is_none() {
+            return Err(bad("protocol is required".into()));
+        }
         if h.protocol != Some(2) {
             return Err(Refuse {
                 code: "E_PROTOCOL".into(),
@@ -231,12 +344,28 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
         }
     }
     let rq: Request = serde_json::from_str(raw).map_err(|e| bad(e.to_string()))?;
+    // the request document comes first: its shape and text, the members of the states included, before the protocol and the
+    // profile are looked at, as in the Go command (a number that cannot be read is the numeric profile's to name)
+    for (side, member) in [("intent", rq.intent), ("observed", rq.observed)] {
+        if matches!(decode_object(member), Err(ReadFault::Shape)) {
+            return Err(bad(format!(
+                "{side} must be an object with every member written once and its text well formed"
+            )));
+        }
+    }
     if rq.protocol != 2
         || rq.path_scheme != "cic-path/1"
         || rq.identity_scheme != "cic-elemid/1"
         || rq.profile != PROFILE_ID_POC
     {
         return Err(Refuse { code: "E_PROTOCOL".into(), message: "protocol 2 needs path_scheme cic-path/1, identity_scheme cic-elemid/1 and profile cic-poc-numeric/1".into(), side: "", exit: 2 });
+    }
+    // a null state is a missing one, named after the protocol (as the Go command does)
+    if [rq.intent, rq.observed]
+        .iter()
+        .any(|m| matches!(decode_object(m), Err(ReadFault::Null)))
+    {
+        return Err(bad("intent and observed are required".into()));
     }
     for (side, member) in [("intent", rq.intent), ("observed", rq.observed)] {
         if !profile_ok(member.get()) {
@@ -250,22 +379,34 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
     }
     let mut obs = Observation::new();
     for o in &rq.observation {
+        if obs.recorded(&o.path).is_some() {
+            return Err(bad(format!(
+                "the observation names the path {:?} twice",
+                o.path
+            )));
+        }
         obs.set(
             &o.path,
             coverage_of(&o.coverage)
                 .ok_or_else(|| bad(format!("unknown coverage {:?}", o.coverage)))?,
         );
     }
-    let field_plan = |f: &FieldWire| {
-        compare_of(&f.compare).map(|compare| FieldPlan {
+    // a compare type that is neither `exact` nor `numeric` is a plan that is not well formed (`E_PLAN_INVALID`), named where the plan
+    // is validated, as the Go command does; the plan carries `exact` in its place until then
+    let mut unknown_compare = false;
+    let mut field_plan = |f: &FieldWire| {
+        let compare = compare_of(&f.compare).unwrap_or_else(|| {
+            unknown_compare = true;
+            CompareType::Exact
+        });
+        FieldPlan {
             path: f.path.clone(),
             compare,
-        })
+        }
     };
     let mut plan = ConformancePlanV2::default();
     for f in &rq.plan.scalars {
-        plan.scalars
-            .push(field_plan(f).ok_or_else(|| bad("unknown compare type".into()))?);
+        plan.scalars.push(field_plan(f));
     }
     for c in &rq.plan.collections {
         let keys = c
@@ -276,13 +417,13 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
                 kind: match k.kind.as_str() {
                     "string" => KeyKind::String,
                     "integer" => KeyKind::Integer,
-                    _ => KeyKind::Other,
+                    other => KeyKind::Other(other.to_string()),
                 },
             })
             .collect();
         let mut elements = Vec::new();
         for e in &c.elements {
-            elements.push(field_plan(e).ok_or_else(|| bad("unknown compare type".into()))?);
+            elements.push(field_plan(e));
         }
         plan.collections.push(CollectionPlanV2 {
             path: c.path.clone(),
@@ -290,12 +431,76 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
             elements,
         });
     }
+    if unknown_compare {
+        return Err(Refuse {
+            code: "E_PLAN_INVALID".into(),
+            message: "the plan is refused".into(),
+            side: "",
+            exit: 3,
+        });
+    }
+    plan.validate().map_err(|r| Refuse {
+        code: r.code.to_string(),
+        message: "the plan is refused".into(),
+        side: r.side,
+        exit: 3,
+    })?;
+    if let Some(o) = rq
+        .observation
+        .iter()
+        .find(|o| pathtext::parse(&o.path).is_err())
+    {
+        return Err(bad(format!(
+            "the observation entry {:?} is no cic-path/1 path",
+            o.path
+        )));
+    }
     let intent_fields =
-        decode_object(rq.intent).ok_or_else(|| bad("intent must be an object".into()))?;
+        decode_object(rq.intent).map_err(|_| bad("intent must be an object".into()))?;
     let observed_fields =
-        decode_object(rq.observed).ok_or_else(|| bad("observed must be an object".into()))?;
-    let intent = materialize(intent_fields, false, &obs).map_err(bad)?;
-    let observed = materialize(observed_fields, true, &obs).map_err(bad)?;
+        decode_object(rq.observed).map_err(|_| bad("observed must be an object".into()))?;
+    let intent = materialize(intent_fields, false, &obs, &BTreeSet::new()).map_err(bad)?;
+    // the value of a planned list, and the parent of a nested planned scalar, stay readable whatever their coverage says, so
+    // that a wrong type cannot hide; the object key is read by the path grammar, never cut as text
+    let through = |path: &str, list: bool| {
+        let segs = pathtext::parse(path).ok()?;
+        match segs.first() {
+            Some(Seg::Field(name)) if list || segs.len() > 1 => Some(name.clone()),
+            _ => None,
+        }
+    };
+    let lists = rq
+        .plan
+        .collections
+        .iter()
+        .filter_map(|c| through(&c.path, true));
+    let scalars = rq
+        .plan
+        .scalars
+        .iter()
+        .filter_map(|f| through(&f.path, false));
+    let owned: BTreeSet<String> = lists.chain(scalars).collect();
+    let list_keys: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
+    // a planned top level field the observation calls absent while the request carries a value for it: only the wire can show
+    // this, the materialized object holds no value under a coverage other than observed
+    let there = plan
+        .scalars
+        .iter()
+        .any(|f| match pathtext::parse(&f.path).ok().as_deref() {
+            Some([Seg::Field(name)]) => {
+                observed_fields.contains_key(name) && obs.coverage(&f.path) == Coverage::Absent
+            }
+            _ => false,
+        });
+    if there {
+        return Err(Refuse {
+            code: "E_COVERAGE_CONTRADICTION".into(),
+            message: "a field is covered absent and is there".into(),
+            side: "observed",
+            exit: 3,
+        });
+    }
+    let observed = materialize(observed_fields, true, &obs, &list_keys).map_err(bad)?;
     match evaluate_and_build_v2(&intent, &observed, &obs, &plan, Profile::PoC) {
         Ok(v) => {
             let canon = v.canonical_bytes().map_err(|e| Refuse {
@@ -322,6 +527,9 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
     }
 }
 
+/// The version of the evaluator both programs report (docs/EVAL-CLI.md, section "Versions").
+const EVALUATOR_VERSION: &str = "0.3.0";
+
 /// Reads one request from standard input, writes one response to standard output and returns the exit code.
 pub fn run() -> u8 {
     let mut buf = Vec::new();
@@ -332,19 +540,24 @@ pub fn run() -> u8 {
     {
         return 4;
     }
-    let engine = "{\"name\":\"cic-primitive-eval\",\"version\":\"0.1.0\",\"source\":\"rust\"}";
+    let engine = format!(
+        "{{\"name\":\"cic-primitive-eval\",\"version\":\"{EVALUATOR_VERSION}\",\"source\":\"rust\"}}"
+    );
     let request_digest = digest(&buf);
     let rejected = |code: &str, message: &str| {
         format!("{{\"protocol\":2,\"engine\":{engine},\"request_digest\":{},\"error\":{{\"code\":{},\"message\":{}}}}}\n", jstr(&request_digest), jstr(code), jstr(message))
     };
+    // the whole request was not read, so no digest can bind it (E_REQUEST_TOO_LARGE carries none)
+    let too_large = format!("{{\"protocol\":2,\"engine\":{engine},\"error\":{{\"code\":\"E_REQUEST_TOO_LARGE\",\"message\":\"the request is too large\"}}}}\n");
     let (doc, exit) = if buf.len() > MAX_REQUEST {
-        (
-            rejected("E_REQUEST_TOO_LARGE", "the request is too large"),
-            3,
-        )
+        (too_large, 3)
     } else {
         match std::str::from_utf8(&buf) {
             Err(_) => (rejected("E_REQUEST_INVALID", "the request is not UTF-8"), 3),
+            Ok(_) if nests_too_deep(&buf) => (
+                rejected("E_REQUEST_INVALID", "the request nests deeper than 256 container levels"),
+                3,
+            ),
             Ok(s) => match evaluate(s) {
                 Ok((canon, verdict_digest)) => (
                     format!(
@@ -370,6 +583,41 @@ pub fn run() -> u8 {
         return 4;
     }
     exit
+}
+
+#[cfg(test)]
+mod surrogate_tests {
+    use super::pair_surrogates;
+
+    /// One backslash, then the rest: no tool has to read an escape in this file.
+    fn esc(rest: &str) -> String {
+        format!("{}{rest}", '\u{5c}')
+    }
+
+    #[test]
+    fn a_pair_becomes_its_character() {
+        let low = |h: &str, l: &str| format!("{}{}", esc(h), esc(l));
+        assert_eq!(pair_surrogates(&low("ud800", "udc00")), "\u{10000}");
+        assert_eq!(pair_surrogates(&low("ud83d", "ude00")), "\u{1f600}");
+        assert_eq!(pair_surrogates(&low("udbff", "udfff")), "\u{10ffff}");
+    }
+
+    #[test]
+    fn everything_else_stays_as_written() {
+        // an escaped backslash starts no escape, whatever follows it
+        let after_backslash = format!("{}{}{}", esc(""), esc("ud83d"), esc("ude00"));
+        for text in [
+            after_backslash,
+            esc("ud800"),
+            esc("udc00"),
+            format!("{}{}", esc("ud800"), esc("u0041")),
+            esc("\""),
+            esc("n"),
+            "plain".to_string(),
+        ] {
+            assert_eq!(pair_surrogates(&text), text);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -441,5 +689,48 @@ mod numeric_profile_tests {
             // only the survival is part of the contract: a panic fails the test, whatever the answer
             let _ = answer(c["raw"].as_str().unwrap());
         }
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::{nests_too_deep, tabs_to_spaces};
+
+    fn nested(levels: usize) -> Vec<u8> {
+        let mut v = vec![b'['; levels];
+        v.extend(vec![b']'; levels]);
+        v
+    }
+
+    #[test]
+    fn the_limit_is_256_levels_counted_from_the_root() {
+        assert!(!nests_too_deep(&nested(255)));
+        assert!(!nests_too_deep(&nested(256)));
+        assert!(nests_too_deep(&nested(257)));
+    }
+
+    #[test]
+    fn closing_a_container_gives_the_level_back() {
+        let mut doc = Vec::new();
+        for _ in 0..300 {
+            doc.extend_from_slice(b"[]");
+        }
+        assert!(!nests_too_deep(&doc));
+    }
+
+    #[test]
+    fn a_bracket_in_a_string_is_not_a_level() {
+        let doc = format!("[\"{}\"]", "[".repeat(400));
+        assert!(!nests_too_deep(doc.as_bytes()));
+        // an escaped quote does not end the string
+        let doc = format!("[\"\\\"{}\"]", "[".repeat(400));
+        assert!(!nests_too_deep(doc.as_bytes()));
+    }
+
+    #[test]
+    fn a_tab_between_tokens_is_a_space_and_a_tab_in_a_string_stays() {
+        assert_eq!(tabs_to_spaces("{\"a\":\t1}"), "{\"a\": 1}");
+        assert_eq!(tabs_to_spaces("{\"a\":\"x\ty\"}"), "{\"a\":\"x\ty\"}");
+        assert_eq!(tabs_to_spaces("[\"\\\"\t\"]"), "[\"\\\"\t\"]");
     }
 }

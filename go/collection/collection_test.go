@@ -66,10 +66,14 @@ func TestFloatValuesGetTheSameIdentityAsRust(t *testing.T) {
 		{0.0001, "0.0001"},
 		{0.00001, "1e-05"},
 		{100000.0, "100000"},
-		{1_000_000.0, "1e+06"},
+		{1_000_000.0, "1000000"},
 		{123456.0, "123456"},
-		{1_234_567.0, "1.234567e+06"},
-		{1e20, "1e+20"},
+		{1_234_567.0, "1234567"},
+		{1e20, ""},
+		{9007199254740991, "9007199254740991"},
+		{-9007199254740991, "-9007199254740991"},
+		{9007199254740992, ""},
+		{-9007199254740992, ""},
 		{1e-100, "1e-100"},
 		{-16.5, "-16.5"},
 		{0.0, "0"},
@@ -94,40 +98,13 @@ func TestFloatValuesGetTheSameIdentityAsRust(t *testing.T) {
 	}
 }
 
-// Found while writing this package, not carried over from the Rust
-// side: fmt.Sprintf("%v", ...) does NOT fold negative zero, unlike
-// section A's own canonical_float (a different algorithm, not used
-// here). A genuine runtime negative zero -- e.g. from
-// json.Unmarshal([]byte("-0.0"), &f), or from math.Copysign -- prints
-// "-0", not "0". This caught a real bug on the Rust peer
-// (engine/src/collection.rs's own go_float_display used to fold both
-// signs to "0" unconditionally; fixed alongside this package, PR #32).
-//
-// Note the asymmetry with a Go SOURCE literal: unlike Rust, where
-// -0.0 is a genuine sign-preserving negative zero even as a literal,
-// Go's untyped float constant arithmetic folds a literal -0.0 to
-// ordinary +0.0 at compile time -- fmt.Sprintf("%v", -0.0) in Go
-// source prints "0". Only a runtime-computed or decoded negative zero
-// keeps its sign, which is also the realistic case (an authored
-// "-0.0" in actual input), so that's what this test exercises.
-func TestNegativeZeroKeepsItsSign(t *testing.T) {
+// Both zeros are one value, so one identity.
+func TestNegativeZeroIsZero(t *testing.T) {
 	set := Collection{Topology: TopologySet}
-	if got := set.ElementKey(0.0); got != "0" {
-		t.Errorf("+0: got %q, want %q", got, "0")
-	}
-	if got := set.ElementKey(math.Copysign(0, -1)); got != "-0" {
-		t.Errorf("-0 (Copysign): got %q, want %q", got, "-0")
-	}
-
-	var decoded float64
-	if err := json.Unmarshal([]byte("-0.0"), &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if !math.Signbit(decoded) {
-		t.Fatal("decoded -0.0 should have its sign bit set")
-	}
-	if got := set.ElementKey(decoded); got != "-0" {
-		t.Errorf("-0 (decoded): got %q, want %q", got, "-0")
+	for _, v := range []interface{}{0.0, math.Copysign(0, -1), json.Number("-0"), json.Number("-0.0"), float32(math.Copysign(0, -1))} {
+		if got := set.ElementKey(v); got != "0" {
+			t.Errorf("%v: got %q, want %q", v, got, "0")
+		}
 	}
 }
 
@@ -253,6 +230,21 @@ func TestTopologyStringsMatchSpec(t *testing.T) {
 	for _, c := range cases {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+}
+
+// A json.Number a library caller made is read as a decimal number or not at all.
+func TestAJSONNumberThatIsNoDecimalHasNoIdentity(t *testing.T) {
+	set := Collection{Topology: TopologySet}
+	for _, text := range []string{"1e-400", "9e-400", "0xep-2000", "0x0p-1", "0x1p4", "1_0.5", ".5", "1.", "NaN", "Inf", "abc", "", "1.00000000000000001"} {
+		if got := set.ElementKey(json.Number(text)); got != "" {
+			t.Errorf("%q: identity %q", text, got)
+		}
+	}
+	for _, text := range []string{"0xep-2000", "0x0p-1", "0x1p4", "0x10", "010", "1_0", "1_0.5", ".5", "1.", "abc", ""} {
+		if _, why := NumberFault(json.Number(text)); why == "" {
+			t.Errorf("%q: accepted", text)
 		}
 	}
 }

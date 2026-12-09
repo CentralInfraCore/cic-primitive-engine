@@ -56,9 +56,13 @@
 package collection
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/CentralInfraCore/cic-primitive-engine/go/canonical"
@@ -160,7 +164,7 @@ func (c Collection) ElementKey(elem interface{}) string {
 	}
 }
 
-// GoDisplay is fmt.Sprintf("%v", v), refused (ok=false) if v is, or
+// GoDisplay is fmt.Sprintf("%v", v), a json.Number written by its value (see byValue), refused (ok=false) if v is, or
 // contains, a non-finite float -- see the package doc for why the
 // formatting itself needs no hand-written logic, unlike on the Rust
 // side. Exported across packages (not just used within ElementKey)
@@ -169,10 +173,141 @@ func (c Collection) ElementKey(elem interface{}) string {
 // needs the identical formatting for its own "{key=val}" path-segment
 // matching, and must not grow a second, drifting copy of it.
 func GoDisplay(v interface{}) (string, bool) {
+	v = byValue(v)
 	if containsNonFinite(v) {
 		return "", false
 	}
 	return fmt.Sprintf("%v", v), true
+}
+
+// maxExact is the largest magnitude up to which every integer has its own float64: 2^53 - 1.
+const maxExact = 1<<53 - 1
+
+// byValue replaces every number in v by what it means, so that the text of an identity does not depend on how a number was
+// written (1, 1.0 and 1e0), as on the Rust side, whose reader keeps the value only. An integer literal stays exact. Any other
+// number is a float64: a whole one within maxExact is written as that integer (-0 as 0), a whole one beyond it has no
+// identity (its float64 does not say which integer was meant), and so has a literal outside the range of a float64 or one
+// that is not zero and reads as zero. "No identity" is an infinity.
+func byValue(v interface{}) interface{} {
+	switch vv := v.(type) {
+	case json.Number:
+		if canonical.OverDigitLimit(string(vv)) {
+			return math.Inf(1) // no identity, and not converted
+		}
+		if s, ok := canonical.CanonicalInteger(string(vv)); ok {
+			return json.Number(s)
+		}
+		if literalFault(string(vv)) != "" {
+			return math.Inf(1)
+		}
+		f, _ := canonical.ReadFloat(string(vv))
+		if rounded(string(vv), f) {
+			return math.Inf(1) // an identity never rounds what was written
+		}
+		return byValue(f)
+	case float32:
+		if f := float64(vv); finite(f) && f == math.Trunc(f) {
+			return byValue(f)
+		}
+	case float64:
+		if finite(vv) && vv == math.Trunc(vv) {
+			if math.Abs(vv) > maxExact {
+				return math.Inf(1)
+			}
+			return json.Number(strconv.FormatInt(int64(vv), 10))
+		}
+	case []interface{}:
+		out := make([]interface{}, len(vv))
+		for i, item := range vv {
+			out[i] = byValue(item)
+		}
+		return out
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(vv))
+		for k, item := range vv {
+			out[k] = byValue(item)
+		}
+		return out
+	}
+	return v
+}
+
+// rounded reports whether the decimal value of a literal differs from that of the shortest text of the float it reads as:
+// 1.00000000000000001 does, 0.1 and 1.50 do not. The binary value of the float plays no part.
+func rounded(text string, f float64) bool {
+	written, ok := canonical.DecimalRat(text)
+	if !ok {
+		return true
+	}
+	shortest, ok := new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, 64))
+	return !ok || written.Cmp(shortest) != 0
+}
+
+// jsonNumber is the grammar of a JSON number.
+var jsonNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+
+// literalFault says why the literal of a number that is not an integer literal cannot be read as a value; "" when it can.
+func literalFault(text string) string {
+	f, err := canonical.ReadFloat(text)
+	switch {
+	case !jsonNumber.MatchString(text) && (err != nil || finite(f)):
+		return "is not a decimal number" // a hexadecimal or underscored text a library caller put in a json.Number
+	case err != nil || !finite(f):
+		return "is not a finite number within the range of a 64-bit float"
+	case f == 0 && nonZeroSignificand(text):
+		return "is not zero and reads as zero"
+	}
+	return ""
+}
+
+// nonZeroSignificand reports whether a decimal literal has a non-zero digit before its exponent.
+func nonZeroSignificand(text string) bool {
+	if i := strings.IndexAny(text, "eE"); i >= 0 {
+		text = text[:i]
+	}
+	return strings.ContainsAny(text, "123456789")
+}
+
+// NumberFault finds a number in v that no evaluation accepts: NaN, an infinity, a literal outside the range of a float64, or
+// a non-zero literal that reads as zero. It returns where it is below v ("/a/0") and why, or two empty strings. Maps are read
+// in key order, so the answer is the same for the same value.
+func NumberFault(v interface{}) (at, why string) {
+	switch vv := v.(type) {
+	case float32:
+		return NumberFault(float64(vv))
+	case float64:
+		if !finite(vv) {
+			return "", "is not a finite number"
+		}
+	case json.Number:
+		if canonical.OverDigitLimit(string(vv)) {
+			return "", "has more than " + strconv.Itoa(canonical.MaxNumberDigits) + " digits"
+		}
+		// an integer is exact up to the digit limit; the grammar is enough, no conversion
+		if m := jsonNumber.FindStringSubmatch(string(vv)); m == nil || m[2] != "" || m[3] != "" {
+			if why := literalFault(string(vv)); why != "" {
+				return "", string(vv) + " " + why
+			}
+		}
+	case []interface{}:
+		for i, item := range vv {
+			if at, why := NumberFault(item); why != "" {
+				return "/" + strconv.Itoa(i) + at, why
+			}
+		}
+	case map[string]interface{}:
+		keys := make([]string, 0, len(vv))
+		for k := range vv {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if at, why := NumberFault(vv[k]); why != "" {
+				return "/" + k + at, why
+			}
+		}
+	}
+	return "", ""
 }
 
 // containsNonFinite reports whether v holds a NaN or an infinity anywhere, including inside slices
