@@ -16,6 +16,7 @@
     ]
   },
   "observation": [
+    {"path": "/network_interfaces", "coverage": "observed"},
     {"path": "/shape", "coverage": "observed"},
     {"path": "/memory_gb", "coverage": "unknown"},
     {"path": "/network_interfaces/{name=nic-0}/subnet", "coverage": "observed"},

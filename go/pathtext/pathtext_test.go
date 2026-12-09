@@ -160,3 +160,19 @@ func TestStrictness(t *testing.T) {
 		t.Errorf("duplicate component names were formatted: %v", err)
 	}
 }
+
+// Only the lowercase writing of a control character without a short escape is canonical: two hexadecimal digits, no sign, no space. The
+// Rust reader refuses the same texts (engine/tests/pathtext_edges.rs).
+func TestOnlyTheCanonicalU00xxEscapeIsRead(t *testing.T) {
+	for _, bad := range []string{
+		`\u001F`, `\u0008`, `\u0009`, `\u000a`, `\u000c`, `\u000d`, `\u0020`, `\u0101`, `\u1001`, `\u00zz`, `\u00`, `\u`, `\/`,
+		`\u00+1`, `\u00-1`, `\u00+a`, `\u0+01`, `\u00 1`,
+	} {
+		if _, err := Parse(`$.t[{k="a` + bad + `b"}]`); err == nil || err.Code != CodeNonCanonical {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if segs, err := Parse(`$.t[{k="a\u001fb"}]`); err != nil || len(segs) != 2 {
+		t.Errorf("a canonical escape: %v %v", segs, err)
+	}
+}

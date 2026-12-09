@@ -43,7 +43,11 @@ fn a_declaration_error_reached_through_a_later_key_beats_an_element_error() {
     for (bad, kind, want) in [
         ("", KeyKind::String, codes::EMPTY_NAME),
         ("a\u{1}b", KeyKind::String, codes::SYNTAX),
-        ("flag", KeyKind::Other, codes::KEY_UNSUPPORTED),
+        (
+            "flag",
+            KeyKind::Other("boolean".to_string()),
+            codes::KEY_UNSUPPORTED,
+        ),
     ] {
         let keys = [key("key", KeyKind::String), key(bad, kind)];
         assert_eq!(refusal(&keys, &elems, Profile::PoC), want, "{bad:?}");

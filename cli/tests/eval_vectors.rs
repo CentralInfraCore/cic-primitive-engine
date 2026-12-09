@@ -35,7 +35,12 @@ fn the_shared_protocol_2_vectors() {
         let out = child.wait_with_output().expect("output");
         let mut got: serde_json::Value =
             serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
-        got.as_object_mut().expect("object").remove("engine");
+        let id = got
+            .as_object_mut()
+            .expect("object")
+            .remove("engine")
+            .expect("engine");
+        assert_eq!(id["version"], "0.3.0", "{name}");
         let exp = &c["expect"];
         assert_eq!(
             i64::from(out.status.code().expect("exit")),
@@ -158,4 +163,54 @@ fn the_request_size_limit_is_exact() {
         (3, "E_REQUEST_TOO_LARGE".to_string()),
         "far over the limit"
     );
+}
+
+/// The protocol 2 cases of `fixtures/lists/vectors.json` (outcomes written by hand) through the built command.
+#[test]
+fn the_list_vectors() {
+    let raw = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../fixtures/lists/vectors.json"
+    ))
+    .expect("vectors");
+    let doc: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    let mut run = 0;
+    for c in doc["cases"].as_array().expect("cases") {
+        let name = c["name"].as_str().expect("name");
+        let request = c["request"].as_str().expect("request");
+        if !request.starts_with("{\"protocol\":2,") {
+            continue;
+        }
+        run += 1;
+        let mut child = Command::new(env!("CARGO_BIN_EXE_cic-primitive"))
+            .arg("eval")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(request.as_bytes())
+            .expect("write");
+        let out = child.wait_with_output().expect("output");
+        let got: serde_json::Value =
+            serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let exp = &c["expect"];
+        if exp["code"].is_null() {
+            assert_eq!(out.status.code(), Some(0), "{name}");
+            assert_eq!(got["verdict"]["object"], exp["object"], "{name}");
+            assert_eq!(got["verdict"]["fields"], exp["fields"], "{name}");
+        } else {
+            assert_eq!(out.status.code(), Some(3), "{name}");
+            assert_eq!(got["error"]["code"], exp["code"], "{name}");
+            assert_eq!(
+                got["error"]["side"].as_str().unwrap_or(""),
+                exp["side"].as_str().unwrap_or(""),
+                "{name}"
+            );
+        }
+    }
+    assert!(run >= 25, "only {run} protocol 2 cases ran");
 }

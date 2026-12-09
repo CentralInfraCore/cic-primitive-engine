@@ -36,8 +36,12 @@ func runV2Req(t *testing.T, req string) (responseV2, int) {
 // requestV2 builds a protocol 2 request for a keyed list "tags" with an element field "value", observing every element path.
 func requestV2(t *testing.T, keys []elemid.KeySpec, intent, observed []interface{}) string {
 	t.Helper()
-	var obs []map[string]string
+	obs := []map[string]string{{"path": "$.tags", "coverage": "observed"}}
 	seen := map[string]bool{}
+	there := map[string]bool{}
+	for _, id := range elemid.Identities(keys, observed, elemid.ProfilePoC).Identities {
+		there[id] = true
+	}
 	for _, side := range [][]interface{}{intent, observed} {
 		res := elemid.Identities(keys, side, elemid.ProfilePoC)
 		for _, id := range res.Identities {
@@ -48,7 +52,11 @@ func requestV2(t *testing.T, keys []elemid.KeySpec, intent, observed []interface
 			p, _ := pathtext.Format(append(segs, pathtext.Seg{Field: "value"}))
 			if !seen[p] {
 				seen[p] = true
-				obs = append(obs, map[string]string{"path": p, "coverage": "observed"})
+				coverage := "absent"
+				if there[id] {
+					coverage = "observed"
+				}
+				obs = append(obs, map[string]string{"path": p, "coverage": coverage})
 			}
 		}
 	}
@@ -140,7 +148,7 @@ func TestAConformantKeyedListGivesAVerdictV2(t *testing.T) {
 	if v.Identity != "cic-elemid/1" || v.Profile != "cic-poc-numeric/1" {
 		t.Errorf("the verdict does not carry its identity scheme and numeric profile: %+v", v)
 	}
-	if v.Version != 2 || v.Scheme != "cic-path/1" || v.Object != "CONFORMANT" || v.Fields[`$.tags[{key="env"}].value`] != "CONFORMANT" || len(v.Fields) != 2 {
+	if v.Version != 4 || v.Scheme != "cic-path/1" || v.Object != "CONFORMANT" || v.Fields[`$.tags[{key="env"}].value`] != "CONFORMANT" || len(v.Fields) != 2 {
 		t.Errorf("verdict %+v", v)
 	}
 	if r.RequestDigest != digestOf([]byte(req)) || r.VerdictDigest != digestOf(r.Verdict) {
@@ -169,8 +177,8 @@ func TestProtocol2Refusals(t *testing.T) {
 		{"unknown identity scheme", mut(`"cic-elemid/1"`, `"engine-elemkey/0"`), CodeProtocol, "", ExitUsage},
 		{"unknown profile", mut(`"cic-poc-numeric/1"`, `"cic-poc-numeric/2"`), CodeProtocol, "", ExitUsage},
 		{"a v1-shaped body under protocol 2", `{"protocol":2,"intent":{},"observed":{},"observation":[],"plan":{"scalars":[],"collections":[{"path":"/tags","topology":"map","keys":["key"],"elements":[]}]}}`, CodeRequestInvalid, "", ExitRejected},
-		{"legacy slash path", mut(`"$.tags"`, `"/tags"`), "E_PLAN_INVALID", "", ExitRejected},
-		{"a key declared without a type", mut(`"type":"string"`, `"type":"boolean"`), "PATH_KEY_UNSUPPORTED", "intent", ExitRejected},
+		{"legacy slash path", strings.ReplaceAll(good, `"$.tags"`, `"/tags"`), "E_PLAN_INVALID", "", ExitRejected},
+		{"a key declared with a type that has no encoding", mut(`"type":"string"`, `"type":"boolean"`), "E_PLAN_INVALID", "", ExitRejected},
 		{"a number outside the profile in the intent", mut(`"value":"prod"}]`, `"value":"prod","n":9007199254740992}]`), CodeNumericProfile, "intent", ExitRejected},
 		{"a decimal in the observed state", strings.Replace(good, `"observed":{"tags":[{"key":"env","value":"prod"}]}`, `"observed":{"tags":[{"key":"env","value":"prod","x":1.0}]}`, 1), CodeNumericProfile, "observed", ExitRejected},
 		{"an exponent in the intent", strings.Replace(good, `"intent":{"tags":[{"key":"env","value":"prod"}]}`, `"intent":{"tags":[{"key":"env","value":"prod","x":1e2}]}`, 1), CodeNumericProfile, "intent", ExitRejected},

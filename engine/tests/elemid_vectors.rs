@@ -71,7 +71,7 @@ fn shared_vectors_under_every_permutation() {
                 kind: match k["type"].as_str().expect("type") {
                     "string" => KeyKind::String,
                     "integer" => KeyKind::Integer,
-                    _ => KeyKind::Other,
+                    other => KeyKind::Other(other.to_string()),
                 },
             })
             .collect();

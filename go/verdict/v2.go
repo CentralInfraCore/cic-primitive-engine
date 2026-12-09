@@ -13,8 +13,8 @@ import (
 )
 
 // SchemaVersionV2 is the verdict document version of protocol 2: the paths of its fields are cic-path/1 texts and it names its
-// path scheme. It is a separate verdict contract; the verdict_schema_version 1 artifact (Verdict) is unchanged.
-const SchemaVersionV2 = 2
+// path scheme. It is a separate verdict contract; the artifact of protocol 1 (Verdict) is another document.
+const SchemaVersionV2 = 4
 
 // VerdictV2 is the protocol 2 verdict artifact: the five members of Verdict plus the three identifiers that give its paths and
 // numbers their meaning (path scheme, element identity scheme, numeric profile), so that they sit inside the digested bytes.

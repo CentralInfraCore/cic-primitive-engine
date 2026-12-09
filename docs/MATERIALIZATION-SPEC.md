@@ -2616,6 +2616,10 @@ still calls `TopologySet`'s `ElementKey` *"a placeholder identity
 until the CIC Canonical Object Encoding lands"* — a property of the
 reference being ported, unrelated to how faithfully it's ported here.
 
+**Superseded for numbers in `0.3.0`:** identity no longer follows `%v` there. A whole number within ±(2^53 − 1) is written
+as the integer, both zeros as `0`, and a larger whole float has no identity; the correction about negative zero below is
+history. The rules are in `docs/EVAL-CLI.md`, "Numbers".
+
 **What this does not do:** implement `elementKeys`, `resolvePath`,
 `Evaluate`, or `aggregate` — see F8, immediately below, for why that's
 no longer an open gap either.

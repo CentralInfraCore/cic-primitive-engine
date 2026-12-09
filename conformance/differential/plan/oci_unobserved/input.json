@@ -16,6 +16,7 @@
     ]
   },
   "observation": [
+    {"path": "/network_interfaces", "coverage": "observed"},
     {"path": "/shape", "coverage": "observed"},
     {"path": "/network_interfaces/{name=nic-0}/subnet", "coverage": "observed"},
     {"path": "/network_interfaces/{name=nic-1}/subnet", "coverage": "observed"}

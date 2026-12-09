@@ -104,6 +104,7 @@ fn to_json_text(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::BigInt(n) => n.canonical(),
         Value::Float(f) => format!("{f:?}"),
+        Value::Decimal(d) => d.as_str().to_string(),
         Value::Str(s) => serde_json::to_string(s).unwrap(),
         Value::Seq(items) => format!(
             "[{}]",

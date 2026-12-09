@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 
 	"github.com/CentralInfraCore/cic-primitive-engine/go/canonical"
@@ -114,6 +115,36 @@ func (o *Observation) Set(path string, c Coverage) {
 		panic(fmt.Sprintf("conformance: invalid Coverage %q for path %q", string(c), path))
 	}
 	o.byPath[path] = c
+}
+
+// Renamed returns a copy of o with every path rewritten by name. ok is false, with one of the paths, when two entries of
+// different coverage become one path.
+func (o *Observation) Renamed(name func(string) string) (*Observation, string, bool) {
+	out := NewObservation()
+	for path, c := range o.byPath {
+		n := name(path)
+		if have, ok := out.byPath[n]; ok && have != c {
+			return nil, n, false
+		}
+		out.byPath[n] = c
+	}
+	return out, "", true
+}
+
+// Paths lists the paths an entry was written for, in order.
+func (o *Observation) Paths() []string {
+	out := make([]string, 0, len(o.byPath))
+	for p := range o.byPath {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Recorded returns the coverage written for path, and whether one was written at all.
+func (o *Observation) Recorded(path string) (Coverage, bool) {
+	c, ok := o.byPath[path]
+	return c, ok
 }
 
 // Coverage returns path's recorded coverage, or CoverageUnobserved if
@@ -308,7 +339,7 @@ func canonicalNumberString(v interface{}) (string, bool) {
 		if s, ok := canonical.CanonicalInteger(string(n)); ok {
 			return s, true
 		}
-		f, err := strconv.ParseFloat(string(n), 64)
+		f, err := canonical.ReadFloat(string(n))
 		if err != nil {
 			return "", false
 		}
@@ -337,13 +368,9 @@ func canonicalEqual(a, b interface{}) bool {
 	return bytes.Equal(ab, bb)
 }
 
-// asRational coerces v to an exact rational for numeric-comparator
-// equality -- never a lossy float64 midpoint. Returns ok=false for
-// anything not numeric-compatible, including non-finite floats
-// (big.Rat.SetFloat64 returns nil for NaN/Infinity) and bool (never
-// numeric). For strings and json.Number, this calls big.Rat.SetString
-// directly -- see the package doc for why no hand-written grammar is
-// needed here, unlike on the Rust side.
+// asRational coerces v to an exact rational for numeric-comparator equality, by decimal value: a float is the decimal of its
+// shortest text, a json.Number or a string is its own text. Returns ok=false for anything not numeric-compatible, including
+// non-finite floats, bool (never numeric) and a text over canonical.MaxNumberDigits, which is not converted.
 func asRational(v interface{}) (*big.Rat, bool) {
 	switch n := v.(type) {
 	case int:
@@ -367,20 +394,20 @@ func asRational(v interface{}) (*big.Rat, bool) {
 	case uint64:
 		return new(big.Rat).SetUint64(n), true
 	case float32:
-		r := new(big.Rat)
-		if r.SetFloat64(float64(n)) == nil { // nil for Inf/NaN
-			return nil, false
-		}
-		return r, true
+		return asRational(float64(n))
 	case float64:
-		r := new(big.Rat)
-		if r.SetFloat64(n) == nil { // nil for Inf/NaN
+		// the decimal of the shortest text, not the binary value: 0.1 is one tenth. NaN and Inf do not parse.
+		return new(big.Rat).SetString(strconv.FormatFloat(n, 'g', -1, 64))
+	case json.Number:
+		// a number of the request: its exponent is bounded by the range of a float, or its mantissa is zero
+		if canonical.OverDigitLimit(n.String()) {
 			return nil, false
 		}
-		return r, true
-	case json.Number:
-		return new(big.Rat).SetString(n.String())
+		return canonical.DecimalRat(n.String())
 	case string:
+		if canonical.OverDigitLimit(n) || canonical.ExponentOverLimit(n) || canonical.AmbiguousFraction(n) {
+			return nil, false // not converted, and so not a number
+		}
 		return new(big.Rat).SetString(n)
 	default:
 		return nil, false

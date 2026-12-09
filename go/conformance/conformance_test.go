@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"math/big"
+	"reflect"
 	"testing"
 )
 
@@ -287,6 +288,20 @@ func TestCoverageAndVerdictStringsMatchSpec(t *testing.T) {
 	for _, c := range cases {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+}
+
+// Paths come back sorted, so that a message naming the first offending one does not depend on map iteration order.
+func TestPathsAreSorted(t *testing.T) {
+	o := NewObservation()
+	for _, p := range []string{"m", "b", "z", "a", "l/{k=2}", "l/{k=1}", "c"} {
+		o.Set(p, CoverageObserved)
+	}
+	want := []string{"a", "b", "c", "l/{k=1}", "l/{k=2}", "m", "z"}
+	for range 50 {
+		if got := o.Paths(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("Paths() = %v, want %v", got, want)
 		}
 	}
 }

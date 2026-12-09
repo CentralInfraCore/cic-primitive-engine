@@ -32,8 +32,10 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // ToCanonicalJSON returns canonical JSON bytes for v (A1-A6): compact, no
@@ -180,7 +182,7 @@ func writeValue(out *bytes.Buffer, v interface{}, path string) error {
 			out.WriteString(s)
 			return nil
 		}
-		f, err := strconv.ParseFloat(string(vv), 64)
+		f, err := ReadFloat(string(vv))
 		if err != nil {
 			return fmt.Errorf("%s is %q, not a valid JSON number", path, string(vv))
 		}
@@ -273,6 +275,151 @@ func CanonicalFloat(f float64) string {
 		return "0"
 	}
 	return s
+}
+
+// MaxNumberDigits is the most digits a number may have, in any part of its text.
+const MaxNumberDigits = 4096
+
+// MaxExponent is the largest exponent a number text may write (in magnitude), in the numeric reading of a string.
+const MaxExponent = 8192
+
+// ExponentOverLimit reports whether a string, read as a number, writes an exponent over MaxExponent: the text after its last
+// 'e', 'E', 'p' or 'P' is an optional sign and digits only, and their value is too large. (The numerator and the denominator of
+// a fraction `a/b` take no exponent, so a fraction is never over the limit.) Asked before the text is converted, so that no
+// power of ten or two of that size is ever computed.
+func ExponentOverLimit(text string) bool {
+	at := strings.LastIndexAny(text, "eEpP")
+	if at < 0 {
+		return false
+	}
+	rest := text[at+1:]
+	if rest != "" && (rest[0] == '+' || rest[0] == '-') {
+		rest = rest[1:]
+	}
+	// a separator inside the exponent is read past, as the parsers do (`1e1_8193` is 10^18193)
+	rest = strings.ReplaceAll(rest, "_", "")
+	if rest == "" || strings.Trim(rest, "0123456789") != "" {
+		return false
+	}
+	rest = strings.TrimLeft(rest, "0")
+	return len(rest) > 4 || (len(rest) == 4 && rest > "8192")
+}
+
+// AmbiguousFraction reports whether a string is a fraction `a/b` with a side that has a leading zero followed by a digit or an
+// underscore (`014`): Go reads such a side as octal, another reader as decimal, so the text names no number. `0/5`, `0x1/3` and
+// `0o14/3` are not ambiguous.
+func AmbiguousFraction(text string) bool {
+	if !strings.Contains(text, "/") {
+		return false
+	}
+	for _, side := range strings.Split(text, "/") {
+		side = strings.TrimLeft(side, "+-")
+		if len(side) >= 2 && side[0] == '0' && (side[1] == '_' || (side[1] >= '0' && side[1] <= '9')) {
+			return true
+		}
+	}
+	return false
+}
+
+// jsonNumberText is the grammar of a JSON number.
+var jsonNumberText = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+
+// IsJSONNumber reports whether a text is written in the grammar of a JSON number.
+func IsJSONNumber(text string) bool { return jsonNumberText.MatchString(text) }
+
+// ZeroNumber reports whether a text in the grammar of a JSON number has a mantissa of zeros only, whatever its exponent: it is
+// zero, and an exponent of any size is not converted (`0e9223372036854775808`, `0.0e-99999999999999999999`).
+func ZeroNumber(text string) bool {
+	if !jsonNumberText.MatchString(text) {
+		return false
+	}
+	if i := strings.IndexAny(text, "eE"); i >= 0 {
+		text = text[:i]
+	}
+	return !strings.ContainsAny(text, "123456789")
+}
+
+// maxReadExponent is the exponent, in magnitude, past which a non-zero literal of at most MaxNumberDigits digits is outside the
+// range of a 64-bit float at once: its decimal value is at least 10^(exponent-MaxNumberDigits) or at most 10^(MaxNumberDigits+exponent),
+// and a float reaches only 10^308 and 10^-324. 20000 is far past both, so no literal in range is cut here.
+const maxReadExponent = 20000
+
+// ReadFloat reads a number text as the nearest 64-bit float, the same on every toolchain. A text in the grammar of a JSON number
+// is converted from its exact decimal value (math/big), never through strconv.ParseFloat, whose slow path gives a wrong value for an
+// integer part of more than 800 digits in some releases (Go 1.25 and 1.26, fixed in 1.27); any other text (a hexadecimal one a
+// library caller put in a json.Number) is read by strconv.ParseFloat, as before. The answer is that of strconv.ParseFloat where that
+// is right: an overflow is +-Inf and an error, an underflow is a zero and no error (the caller asks the mantissa).
+func ReadFloat(text string) (float64, error) {
+	if !jsonNumberText.MatchString(text) {
+		return strconv.ParseFloat(text, 64)
+	}
+	negative := strings.HasPrefix(text, "-")
+	if ZeroNumber(text) {
+		if negative {
+			return math.Copysign(0, -1), nil
+		}
+		return 0, nil
+	}
+	// the exponent is read as text: it is not converted when it is far outside any float
+	exp := 0
+	if i := strings.IndexAny(text, "eE"); i >= 0 {
+		digits := strings.TrimLeft(strings.TrimLeft(text[i+1:], "+-"), "0")
+		if len(digits) > 7 {
+			exp = maxReadExponent + 1
+		} else if digits != "" {
+			exp, _ = strconv.Atoi(digits)
+		}
+		if text[i+1] == '-' {
+			exp = -exp
+		}
+	}
+	if exp > maxReadExponent {
+		return math.Inf(boolSign(negative)), strconv.ErrRange
+	}
+	if exp < -maxReadExponent {
+		return math.Copysign(0, float64(boolSign(negative))), nil
+	}
+	r, ok := new(big.Rat).SetString(text)
+	if !ok {
+		return strconv.ParseFloat(text, 64)
+	}
+	f, _ := r.Float64()
+	if math.IsInf(f, 0) {
+		return f, strconv.ErrRange
+	}
+	return f, nil
+}
+
+// DecimalRat reads the exact decimal value of a number text. A literal of zeros only is zero whatever its exponent (it is not
+// converted: big.Rat.SetString refuses an exponent past int64, which the contract does not); any other text goes to
+// big.Rat.SetString as it is.
+func DecimalRat(text string) (*big.Rat, bool) {
+	if ZeroNumber(text) {
+		return new(big.Rat), true
+	}
+	return new(big.Rat).SetString(text)
+}
+
+// boolSign is -1 for a negative number and 1 for the other.
+func boolSign(negative bool) int {
+	if negative {
+		return -1
+	}
+	return 1
+}
+
+// OverDigitLimit reports whether a number text has more digits than MaxNumberDigits; asked before the text is converted.
+func OverDigitLimit(text string) bool {
+	// a text with a hexadecimal prefix counts a-f as digits too
+	hex := strings.ContainsAny(text, "xX")
+	n := 0
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if (c >= '0' && c <= '9') || (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+			n++
+		}
+	}
+	return n > MaxNumberDigits
 }
 
 // CanonicalInteger normalizes a signed decimal digit run -- A3's

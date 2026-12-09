@@ -134,6 +134,7 @@ func ociObservation() *conformance.Observation {
 	for _, p := range []string{
 		"/shape",
 		"/memory_gb",
+		"/network_interfaces",
 		"/network_interfaces/{name=nic-0}/subnet",
 		"/network_interfaces/{name=nic-1}/subnet",
 	} {
@@ -222,6 +223,7 @@ func TestOCIUnobserved(t *testing.T) {
 	obs := conformance.NewObservation()
 	for _, p := range []string{
 		"/shape",
+		"/network_interfaces",
 		"/network_interfaces/{name=nic-0}/subnet",
 		"/network_interfaces/{name=nic-1}/subnet",
 	} {
@@ -351,6 +353,7 @@ func TestMultiKeyCollectionIdentityResolvesBackToItsElement(t *testing.T) {
 	intent := map[string]interface{}{"nics": []interface{}{nicWithSubnet("prod-a")}}
 	observed := map[string]interface{}{"nics": []interface{}{nicWithSubnet("prod-WRONG")}}
 	obs := conformance.NewObservation()
+	obs.Set("/nics", conformance.CoverageObserved)
 	obs.Set("/nics/{name=nic-0,zone=eu}/subnet", conformance.CoverageObserved)
 
 	verdict := Evaluate(intentObject(t, intent), observedObject(t, observed, obs), obs, p)

@@ -51,7 +51,7 @@ func TestARealEvaluateResultBuildsAllFiveFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.SchemaVersion != 1 || v.Object != plan.ObjectDrift || len(v.Fields) != 2 {
+	if v.SchemaVersion != 3 || v.Object != plan.ObjectDrift || len(v.Fields) != 2 {
 		t.Fatalf("unexpected artifact: %+v", v)
 	}
 	if !strings.HasPrefix(v.ConformancePlanDigest, "sha256:") || !strings.HasPrefix(v.ObservationDigest, "sha256:") {
@@ -100,7 +100,7 @@ func TestTheValueTreeHasExactlyTheFiveRequiredKeys(t *testing.T) {
 			t.Fatalf("missing key %s", k)
 		}
 	}
-	if tree["verdict_schema_version"] != int64(1) {
+	if tree["verdict_schema_version"] != int64(3) {
 		t.Fatalf("version is %v", tree["verdict_schema_version"])
 	}
 }
@@ -117,7 +117,7 @@ func TestCanonicalBytesAreSortedAndStable(t *testing.T) {
 		t.Fatal("canonical bytes are not stable")
 	}
 	s := string(a)
-	if !strings.HasPrefix(s, `{"conformance_plan_digest":"sha256:`) || !strings.HasSuffix(s, `"verdict_schema_version":1}`) {
+	if !strings.HasPrefix(s, `{"conformance_plan_digest":"sha256:`) || !strings.HasSuffix(s, `"verdict_schema_version":3}`) {
 		t.Fatalf("unexpected canonical form: %s", s)
 	}
 }

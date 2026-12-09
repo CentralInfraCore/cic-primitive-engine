@@ -290,8 +290,9 @@ fn unicode(r: &[char], i: usize) -> Option<char> {
     if i + 6 > r.len() || r[i + 2] != '0' || r[i + 3] != '0' {
         return None;
     }
+    // two lowercase hexadecimal digits and nothing else: `from_str_radix` alone would accept a sign (`\u00+1`)
     let hex: String = r[i + 4..i + 6].iter().collect();
-    if hex != hex.to_lowercase() {
+    if !hex.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')) {
         return None;
     }
     let v = u8::from_str_radix(&hex, 16).ok()?;

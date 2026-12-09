@@ -89,6 +89,7 @@ fn write_value(out: &mut Vec<u8>, v: &Value, path: &str) -> Result<()> {
         // `BigIntValue::canonical`, the same rule Go's `number.go` applies via
         // `big.Int.SetString(s, 10).String()`.
         Value::BigInt(n) => out.extend_from_slice(n.canonical().as_bytes()),
+        Value::Decimal(d) => out.extend_from_slice(canonical_float(d.value()).as_bytes()),
         Value::Float(f) => {
             if !f.is_finite() {
                 return Err(Error::new(
@@ -143,6 +144,68 @@ pub(crate) fn canonical_float(f: f64) -> String {
         out.push_str(&digits);
     }
     out
+}
+
+/// The most digits a number may have, in any part of its text.
+pub const MAX_NUMBER_DIGITS: usize = 4096;
+
+/// The largest exponent a number text may write (in magnitude), in the numeric reading of a string.
+pub const MAX_EXPONENT: u32 = 8192;
+
+/// Whether a string, read as a number, writes an exponent over [`MAX_EXPONENT`]: the text after its last `e`, `E`, `p` or `P`
+/// is an optional sign and digits only, and their value is too large. (The numerator and the denominator of a fraction `a/b`
+/// take no exponent, so a fraction is never over the limit.) Asked before the text is converted, so that no power of ten or two
+/// of that size is ever computed.
+pub(crate) fn exponent_over_limit(text: &str) -> bool {
+    let Some(at) = text.rfind(['e', 'E', 'p', 'P']) else {
+        return false;
+    };
+    let after = &text[at + 1..];
+    let rest = after.strip_prefix(['+', '-']).unwrap_or(after);
+    // a separator inside the exponent is read past, as the parsers do (`1e1_8193` is 10^18193)
+    let rest = rest.replace('_', "");
+    let rest = rest.as_str();
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let rest = rest.trim_start_matches('0');
+    rest.len() > 4 || (rest.len() == 4 && rest > "8192")
+}
+
+/// Whether a string is a fraction `a/b` with a side that has a leading zero followed by a digit or an underscore (`014`): Go
+/// reads such a side as octal, another reader as decimal, so the text names no number. `0/5`, `0x1/3` and `0o14/3` are not
+/// ambiguous.
+pub(crate) fn ambiguous_fraction(text: &str) -> bool {
+    text.contains('/')
+        && text.split('/').any(|side| {
+            let side = side.trim_start_matches(['+', '-']).as_bytes();
+            side.len() >= 2 && side[0] == b'0' && (side[1] == b'_' || side[1].is_ascii_digit())
+        })
+}
+
+/// Whether a number text has more digits than [`MAX_NUMBER_DIGITS`]; asked before the text is converted.
+pub(crate) fn over_digit_limit(text: &str) -> bool {
+    // a text with a hexadecimal prefix counts a-f as digits too
+    let hex = text.bytes().any(|b| b == b'x' || b == b'X');
+    text.bytes()
+        .filter(|b| b.is_ascii_digit() || (hex && b.is_ascii_hexdigit()))
+        .count()
+        > MAX_NUMBER_DIGITS
+}
+
+/// The decimal value of the shortest text of a finite float, as a rational: `0.1` is one tenth.
+pub(crate) fn float_rational(f: f64) -> Option<BigRational> {
+    if !f.is_finite() {
+        return None;
+    }
+    if f == 0.0 {
+        return BigRational::from_f64(0.0);
+    }
+    let (digits, exp) = shortest_digits(f.abs());
+    let whole = BigInt::from(digits.parse::<u128>().ok()?);
+    let places = i32::try_from(digits.len()).ok()? - 1;
+    let value = BigRational::new(whole, BigInt::from(1)) * pow10(exp - places);
+    Some(if f < 0.0 { -value } else { value })
 }
 
 /// The shortest decimal digits that round-trip `a` (finite, positive), as
@@ -603,5 +666,68 @@ mod tests {
                 .expect("parses");
         let got = json(&value);
         assert_eq!(got, "[9223372036854775807,9223372036854775808,9223372036854775809,-9223372036854775808,-9223372036854775809,9007199254740992,9007199254740993,123,-123,0,0,1234567890123456789012345678901234567890]");
+    }
+
+    // Regression tests for the digit and exponent limit predicates at their edges (the review of 077236d left three
+    // mutants of these two functions alive: nothing pinned the 4096-digit edge of a text that writes an exponent, nor a
+    // hexadecimal text whose last `e` is followed by more than four non-digit characters). The Go twin is
+    // `TestLimitPredicatesAtTheirEdges` in go/canonical/canonical_test.go; both pin the same expectations.
+    #[test]
+    fn digit_limit_counts_letters_only_in_a_text_with_a_hexadecimal_prefix() {
+        // exactly 4096 digits and an exponent letter: `e` is not a digit here, so the text is within the limit
+        assert!(!over_digit_limit(&format!("{}e5", "1".repeat(4094))));
+        assert!(!over_digit_limit(&format!("{}e", "1".repeat(4096))));
+        assert!(!over_digit_limit(&format!("{}E5", "1".repeat(4095))));
+        assert!(!over_digit_limit(&format!("{}e5", "1".repeat(4095))));
+        // one digit more is over the limit
+        assert!(over_digit_limit(&format!("{}e5", "1".repeat(4096))));
+        assert!(over_digit_limit(&"1".repeat(4097)));
+        // a hexadecimal text counts a-f as digits: `0x` + 4095 hex digits is 4096 digits with the leading 0
+        assert!(!over_digit_limit(&format!("0x{}", "f".repeat(4095))));
+        assert!(over_digit_limit(&format!("0x{}", "f".repeat(4096))));
+        assert!(!over_digit_limit(&format!("0X{}", "F".repeat(4095))));
+        assert!(over_digit_limit(&format!("0X{}", "F".repeat(4096))));
+        // the lowest letters of both cases are digits too
+        assert!(!over_digit_limit(&format!("0x{}", "a".repeat(4095))));
+        assert!(over_digit_limit(&format!("0x{}", "a".repeat(4096))));
+        assert!(!over_digit_limit(&format!("0X{}", "A".repeat(4095))));
+        assert!(over_digit_limit(&format!("0X{}", "A".repeat(4096))));
+    }
+
+    // the decimal value of the shortest text of a float, with its sign: a fractional key is a valid key
+    #[test]
+    fn a_float_is_the_decimal_value_of_its_shortest_text_with_its_sign() {
+        let r = |n: i64, d: i64| BigRational::new(BigInt::from(n), BigInt::from(d));
+        assert_eq!(float_rational(1.5), Some(r(3, 2)));
+        assert_eq!(float_rational(-1.5), Some(r(-3, 2)));
+        assert_eq!(float_rational(0.1), Some(r(1, 10)));
+        assert_eq!(float_rational(-0.1), Some(r(-1, 10)));
+        assert_eq!(float_rational(250.0), Some(r(250, 1)));
+        assert_eq!(float_rational(-250.0), Some(r(-250, 1)));
+        assert_eq!(float_rational(0.0), Some(r(0, 1)));
+        assert_eq!(float_rational(-0.0), Some(r(0, 1)));
+        assert_eq!(float_rational(f64::NAN), None);
+        assert_eq!(float_rational(f64::INFINITY), None);
+    }
+
+    #[test]
+    fn exponent_limit_reads_only_a_digit_tail_after_the_last_exponent_letter() {
+        // a hexadecimal text: what follows its last `e` is hexadecimal digits, not an exponent, however long
+        assert!(!exponent_over_limit("0x1ebcdfab"));
+        assert!(!exponent_over_limit("0x1ebcdfab12345"));
+        // a decimal exponent at and over the limit
+        assert!(!exponent_over_limit("1e8192"));
+        assert!(exponent_over_limit("1e8193"));
+        assert!(exponent_over_limit("1e99999"));
+        assert!(exponent_over_limit("1e1_8193"));
+        // every separator is read past, not only the first
+        assert!(exponent_over_limit("1e1_0_0_0_0_0_0"));
+        assert!(exponent_over_limit("1e-1_0_0_0_0_0_0"));
+        assert!(!exponent_over_limit("1e8_1_9_2"));
+        assert!(exponent_over_limit("1e8_1_9_3"));
+        // a non-digit tail, an empty one and a sign alone are no exponent
+        assert!(!exponent_over_limit("1e"));
+        assert!(!exponent_over_limit("1e-"));
+        assert!(!exponent_over_limit("1e99999x"));
     }
 }

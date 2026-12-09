@@ -39,6 +39,7 @@
 //! floats), kept here only as a defensive, documented exception for a
 //! `Value` this function might be handed before that stage runs.
 
+use crate::canonical::over_digit_limit;
 use crate::reader::Value;
 
 /// Ported from `collection.go`'s `CollectionTopology`.
@@ -136,8 +137,10 @@ pub(crate) fn go_display(v: &Value) -> Option<String> {
         Value::Null => Some("<nil>".to_string()),
         Value::Bool(b) => Some(if *b { "true" } else { "false" }.to_string()),
         Value::Int(i) => Some(i.to_string()),
-        Value::BigInt(n) => Some(n.canonical()),
+        // a number over the digit limit, or one a float would round, has no identity
+        Value::BigInt(n) => (!over_digit_limit(n.as_str())).then(|| n.canonical()),
         Value::Float(f) => go_float_display(*f),
+        Value::Decimal(_) => None,
         Value::Str(s) => Some(s.clone()),
         Value::Seq(items) => {
             let mut parts = Vec::with_capacity(items.len());
@@ -161,6 +164,9 @@ pub(crate) fn go_display(v: &Value) -> Option<String> {
     }
 }
 
+/// The largest magnitude up to which every integer has its own `f64`: 2^53 - 1.
+const MAX_EXACT: f64 = 9_007_199_254_740_991.0;
+
 /// `fmt.Sprintf("%v", f)` for a `float64` -- equivalent to
 /// `strconv.FormatFloat(f, 'g', -1, 64)` (verified empirically in this
 /// session: both produce byte-identical output for every vector tested).
@@ -182,24 +188,10 @@ fn go_float_display(f: f64) -> Option<String> {
     if !f.is_finite() {
         return None;
     }
-    if f == 0.0 {
-        // Correction (found while building this crate's Go peer,
-        // go/collection, PR #32): unlike `canonical_float` (section A, a
-        // DIFFERENT algorithm, not reused here -- see this module's own
-        // doc comment), `fmt.Sprintf("%v", ...)` does NOT fold negative
-        // zero. Verified empirically: real Go's `json.Unmarshal("-0.0",
-        // &f)` followed by `fmt.Sprintf("%v", f)` prints "-0", not "0" --
-        // the sign survives decoding. This function's own early return
-        // used to fold both signs to "0" unconditionally, which this
-        // crate's own test suite never caught because nobody had run
-        // this specific vector against real Go output before encoding
-        // it; `is_sign_negative()` distinguishes the two IEEE754 zeros
-        // even though `f == 0.0` is true for both.
-        return Some(if f.is_sign_negative() {
-            "-0".to_string()
-        } else {
-            "0".to_string()
-        });
+    // A whole number is written as the integer it is (-0 as 0); beyond 2^53 - 1 its f64 does not say which integer was
+    // meant, so it has no identity. The Go peer (`byValue`) states the same rule.
+    if f == f.trunc() {
+        return (f.abs() <= MAX_EXACT).then(|| format!("{}", f as i64));
     }
     // One nonzero digit before the point, the shortest round-trip digit
     // string after it, and the decimal exponent of that leading digit -- the
@@ -222,15 +214,11 @@ fn go_float_display(f: f64) -> Option<String> {
         out.push(if exp >= 0 { '+' } else { '-' });
         out.push_str(&format!("{:02}", exp.unsigned_abs()));
     } else if exp >= 0 {
+        // a number with a fraction has more digits than its integer part
         let int_len = (exp + 1) as usize;
-        if digits.len() <= int_len {
-            out.push_str(&digits);
-            out.push_str(&"0".repeat(int_len - digits.len()));
-        } else {
-            out.push_str(&digits[..int_len]);
-            out.push('.');
-            out.push_str(&digits[int_len..]);
-        }
+        out.push_str(&digits[..int_len]);
+        out.push('.');
+        out.push_str(&digits[int_len..]);
     } else {
         out.push_str("0.");
         out.push_str(&"0".repeat((-exp - 1) as usize));
@@ -337,10 +325,14 @@ mod tests {
             (0.0001, "0.0001"),
             (0.00001, "1e-05"),
             (100000.0, "100000"),
-            (1_000_000.0, "1e+06"),
+            (1_000_000.0, "1000000"),
             (123456.0, "123456"),
-            (1_234_567.0, "1.234567e+06"),
-            (1e20, "1e+20"),
+            (1_234_567.0, "1234567"),
+            (1e20, ""),
+            (9_007_199_254_740_991.0, "9007199254740991"),
+            (-9_007_199_254_740_991.0, "-9007199254740991"),
+            (9_007_199_254_740_992.0, ""),
+            (-9_007_199_254_740_992.0, ""),
             (1e-100, "1e-100"),
             (-16.5, "-16.5"),
             (0.0, "0"),
@@ -363,35 +355,15 @@ mod tests {
         assert_eq!(set.element_key(&Value::Float(f64::INFINITY)), "");
     }
 
-    // Correction (found while building this crate's Go peer,
-    // go/collection, PR #32, not caught by review on PR #27): this
-    // module's own `go_float_display` used to fold -0.0 to "0"
-    // unconditionally, on the assumption that `fmt.Sprintf("%v", ...)`
-    // treats zero the way section A's own `canonical_float` does. It
-    // does not. Verified empirically: real Go's
-    // `json.Unmarshal([]byte("-0.0"), &f)` followed by
-    // `fmt.Sprintf("%v", f)` prints "-0" -- the sign survives decoding,
-    // because `f == 0.0` is true for both IEEE754 zeros but they are
-    // not the same bit pattern. The previous test vector asserted
-    // `(-0.0, "0")`, which was simply wrong and went uncaught because
-    // nobody had actually run this one vector against real Go output
-    // before encoding it, despite this test's own comment claiming
-    // every vector had been.
+    // Both zeros are one value, so one identity, as the canonical form writes them.
     #[test]
-    fn negative_zero_keeps_its_sign_unlike_canonical_float() {
+    fn negative_zero_is_zero() {
         let set = Collection {
             topology: CollectionTopology::Set,
             keys: vec![],
         };
         assert_eq!(set.element_key(&Value::Float(0.0_f64)), "0");
-        assert_eq!(set.element_key(&Value::Float(-0.0_f64)), "-0");
-        // Authored YAML text parses to a genuine sign-preserving negative
-        // zero too, not just the literal -- the same precision-and-sign
-        // fidelity this crate's own big-integer handling already insists
-        // on elsewhere (Value::BigInt).
-        let parsed: f64 = "-0.0".parse().expect("valid float literal");
-        assert!(parsed.is_sign_negative());
-        assert_eq!(set.element_key(&Value::Float(parsed)), "-0");
+        assert_eq!(set.element_key(&Value::Float(-0.0_f64)), "0");
     }
 
     // Review-caught on PR #27: a TopologySet element can itself be a

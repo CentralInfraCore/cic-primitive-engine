@@ -43,6 +43,9 @@ func TestSharedProtocol2Vectors(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
+		if id, ok := got["engine"].(map[string]interface{}); !ok || id["version"] != "0.3.0" {
+			t.Errorf("%s: engine identity %v, want version 0.3.0", c.Name, got["engine"])
+		}
 		delete(got, "engine")
 		if code != c.Expect.Exit {
 			t.Errorf("%s: exit %d, want %d", c.Name, code, c.Expect.Exit)

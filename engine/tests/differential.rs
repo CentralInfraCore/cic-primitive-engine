@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use cic_primitive_engine::plan::evaluate_checked;
 use cic_primitive_engine::{bind_schema_identity, schema_digest};
 use cic_primitive_engine::{
     build_verdict, classify_field_value, conformance_plan_digest, evaluate, evaluate_verdict,
@@ -1178,4 +1179,171 @@ fn schema_identity_vectors_detect_deliberate_divergence() {
     }
     assert_eq!(checked, 314);
     assert_ne!(schema_digest(&source[..313]), golden);
+}
+
+/// What the library's panic on a plan that is not well formed starts with (`engine/src/plan.rs`, `validate`).
+const PLAN_PANIC_PREFIX: &str = "plan: ";
+
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+        .unwrap_or_default()
+}
+
+/// Whether a panic is the library's way of saying a plan is not well formed.
+fn is_plan_refusal(payload: &(dyn std::any::Any + Send)) -> bool {
+    panic_text(payload).starts_with(PLAN_PANIC_PREFIX)
+}
+
+/// The harness takes a panic for E_PLAN_INVALID only when the library says it is a plan that is not well formed. A panic from
+/// a string cut inside a character (the defect the r5 review found in the selector check) is not one.
+#[test]
+fn a_panic_that_is_no_plan_refusal_is_not_taken_for_one() {
+    let cut = std::panic::catch_unwind(|| {
+        let seg = std::hint::black_box("{\u{e9}");
+        let _ = &seg[1..seg.len() - 1];
+    })
+    .expect_err("a cut inside a character panics");
+    assert!(
+        !is_plan_refusal(cut.as_ref()),
+        "{}",
+        panic_text(cut.as_ref())
+    );
+    let bad_plan = std::panic::catch_unwind(|| panic!("plan: a planned path lies inside another"))
+        .expect_err("panics");
+    assert!(is_plan_refusal(bad_plan.as_ref()));
+    let silent = std::panic::catch_unwind(|| std::panic::panic_any(7_u8)).expect_err("panics");
+    assert!(!is_plan_refusal(silent.as_ref()));
+}
+
+/// The protocol 1 cases of `fixtures/lists/vectors.json` (hand-written outcomes) through the library. The observed key of a
+/// planned list stays readable whatever its coverage says, as at the Go command boundary.
+#[test]
+fn list_vectors_protocol_1() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../fixtures/lists/vectors.json"
+    );
+    let bytes = fs::read(path).expect("vectors");
+    let doc = reader::parse(&bytes, Stage::Read, "$", "vectors.json").expect("vectors parse");
+    let Some(Value::Seq(cases)) = map_get(&doc, "cases") else {
+        panic!("cases");
+    };
+    let mut run = 0;
+    for case in cases {
+        let name = str_field(case, "name");
+        let request = reader::parse(
+            str_field(case, "request").as_bytes(),
+            Stage::Read,
+            "$",
+            name,
+        );
+        let numeric = name.starts_with("v1-number-");
+        // a request the reader refuses is an underflow (the reader is where it is refused) or a surrogate case (protocol 2)
+        let Ok(request) = request else {
+            if numeric {
+                assert_eq!(
+                    str_field(map_get(case, "expect").expect("expect"), "code"),
+                    "E_REQUEST_INVALID",
+                    "{name}"
+                );
+                assert!(name.contains("underflow"), "{name}: not read");
+            }
+            continue;
+        };
+        if !matches!(map_get(&request, "protocol"), Some(Value::Int(1))) {
+            continue;
+        }
+        let expect = map_get(case, "expect").expect("expect");
+        // refusals of the request document belong to a command (protocol 1 has one in Go only); a number is refused by the
+        // library too
+        if let (false, Value::Map(m)) = (numeric, expect) {
+            if matches!(m.get("code"), Some(Value::Str(c)) if c == "E_REQUEST_INVALID")
+                && !name.starts_with("v1-selector-")
+            {
+                continue;
+            }
+        }
+        run += 1;
+        // what the Go command does around the library: protocol 1 has no Rust command
+        let obs = build_observation(&request)
+            .renamed(|p| p.strip_prefix('/').unwrap_or(p).replace("}//", "}/"))
+            .expect("the vectors name a path once");
+        let plan = map_get(&request, "plan").expect("plan");
+        let paths = |member: &str| -> Vec<String> {
+            let Some(Value::Seq(items)) = map_get(plan, member) else {
+                panic!("{member}");
+            };
+            items
+                .iter()
+                .map(|i| str_field(i, "path").trim_matches('/').to_string())
+                .collect()
+        };
+        let readable: Vec<String> = paths("collections")
+            .into_iter()
+            .chain(paths("scalars").into_iter().filter(|p| p.contains('/')))
+            .map(|p| p.split('/').next().unwrap_or_default().to_string())
+            .collect();
+        let state = map_get(&request, "observed").expect("observed");
+        let absent_but_there = paths("scalars").iter().any(|p| {
+            !p.contains('/') && map_get(state, p).is_some() && obs.coverage(p) == Coverage::Absent
+        });
+        let outcome = std::panic::catch_unwind(|| {
+            let intent = intent_object(map_get(&request, "intent").expect("intent"));
+            let observed = object_from_value(state, |k, val| {
+                let coverage = if readable.iter().any(|r| r == k) {
+                    Coverage::Observed
+                } else {
+                    obs.coverage(k)
+                };
+                FieldEvidence::Observation(match coverage {
+                    Coverage::Observed => ConsumedField::Observed(val),
+                    Coverage::Absent => ConsumedField::Absent,
+                    Coverage::Unobserved => ConsumedField::Unobserved,
+                    Coverage::Unknown => ConsumedField::Unknown,
+                })
+            });
+            evaluate_checked(&intent, &observed, &obs, &build_plan(&request))
+        });
+        // the command looks at the wire only for a plan that is accepted
+        if absent_but_there
+            && !matches!(map_get(expect, "code"), Some(Value::Str(c)) if c == "E_PLAN_INVALID")
+        {
+            assert_eq!(
+                str_field(expect, "code"),
+                "E_COVERAGE_CONTRADICTION",
+                "{name}"
+            );
+            continue;
+        }
+        match (outcome, map_get(expect, "code")) {
+            // only a plan the library names as not planned (a panic that says so) stands for E_PLAN_INVALID; any other panic is
+            // a defect of the library or of this harness, never a refusal
+            (Err(payload), Some(Value::Str(code))) => {
+                assert!(
+                    is_plan_refusal(payload.as_ref()),
+                    "{name}: the library panicked on a well-formed request: {:?}",
+                    panic_text(payload.as_ref())
+                );
+                assert_eq!(code, "E_PLAN_INVALID", "{name}");
+            }
+            (Err(payload), None) => {
+                panic!("{name}: the library panicked, the vector expects a verdict: {payload:?}")
+            }
+            (Ok(Err(r)), Some(Value::Str(code))) => assert_eq!(r.code, code, "{name}"),
+            (Ok(Ok(v)), None) => {
+                assert_eq!(v.object.as_str(), str_field(expect, "object"), "{name}");
+                let got: BTreeMap<String, String> = v
+                    .fields
+                    .iter()
+                    .map(|(k, f)| (k.clone(), f.as_str().to_string()))
+                    .collect();
+                assert_eq!(got, fields_from_value(expect), "{name}");
+            }
+            _ => panic!("{name}: the outcome and the expectation differ in kind"),
+        }
+    }
+    assert!(run >= 15, "only {run} protocol 1 cases ran");
 }

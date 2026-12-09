@@ -15,7 +15,7 @@
 //     digestprojection.ObservationDigest of the Consumed map Evaluate
 //     recorded -- the existing normative projections, called, never
 //     recomputed or re-derived here;
-//   - SchemaVersion is the bare integer 1 (VERDICT-SCHEMA.md).
+//   - SchemaVersion is a bare integer, 3 (VERDICT-SCHEMA.md).
 //
 // # Two entry points, and what each one guarantees
 //
@@ -69,7 +69,7 @@ import (
 
 // SchemaVersion is the only verdict_schema_version this package produces.
 // Incremented on any backward-incompatible change to the verdict contract.
-const SchemaVersion int64 = 1
+const SchemaVersion int64 = 3
 
 // CodeInconsistentVerdict is the rejection code engine/src/error.rs calls
 // INCONSISTENT_VERDICT ("E_INCONSISTENT_VERDICT").
@@ -115,7 +115,7 @@ func sortedPaths[V any](m map[string]V) []string {
 }
 
 // planCanProduce reports whether Evaluate could have classified path under cp:
-// a planned scalar path, or a collection element path, which Evaluate builds
+// a planned scalar path, a planned collection path, or a collection element path, which Evaluate builds
 // as "{collection}/{identity}/{element}" with a non-empty identity.
 func planCanProduce(cp plan.ConformancePlan, path string) bool {
 	for _, fp := range cp.Scalars {
@@ -124,6 +124,9 @@ func planCanProduce(cp plan.ConformancePlan, path string) bool {
 		}
 	}
 	for _, coll := range cp.Collections {
+		if path == coll.Path { // the verdict of the list itself
+			return true
+		}
 		head := coll.Path + "/{"
 		for _, ef := range coll.Elements {
 			tail := "}/" + ef.Path
@@ -183,7 +186,11 @@ func EvaluateAndBuild(
 	obs *conformance.Observation,
 	cp plan.ConformancePlan,
 ) (Verdict, error) {
-	return Build(cp, plan.Evaluate(intent, observed, obs, cp))
+	result, refusal := plan.EvaluateChecked(intent, observed, obs, cp)
+	if refusal != nil {
+		return Verdict{}, refusal
+	}
+	return Build(cp, result)
 }
 
 // Build assembles the verdict artifact for result, claimed to be the output

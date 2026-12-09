@@ -73,6 +73,26 @@ type KeySpec struct {
 	Type string `json:"type"`
 }
 
+// CheckDeclaration says why a key declaration is not valid ("" when it is): a name must be non-empty and free of control characters,
+// a type must be "string" or "integer", and no name may be declared twice. It looks at the declaration only, never at a list, so that
+// the validity of a declaration does not depend on the data (an empty or a missing list included).
+func CheckDeclaration(keys []KeySpec) string {
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if _, code := nameText(k.Name); code != "" {
+			return "the key name " + strconv.Quote(k.Name) + " is not valid (" + code + ")"
+		}
+		if k.Type != "string" && k.Type != "integer" {
+			return "the key " + strconv.Quote(k.Name) + " is declared with the type " + strconv.Quote(k.Type) + ", which has no encoding"
+		}
+		if seen[k.Name] {
+			return "the key " + strconv.Quote(k.Name) + " is declared twice"
+		}
+		seen[k.Name] = true
+	}
+	return ""
+}
+
 // Result is the identities of a list, or the one code that refuses it.
 type Result struct {
 	// Identities are the canonical selector texts, in element order; nil when Code is set.

@@ -10,6 +10,7 @@ import (
 	"github.com/CentralInfraCore/cic-primitive-engine/go/conformance"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/elemid"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/materialized"
+	"github.com/CentralInfraCore/cic-primitive-engine/go/pathtext"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/plan"
 	"github.com/CentralInfraCore/cic-primitive-engine/go/verdict"
 )
@@ -78,6 +79,9 @@ func profileOK(v interface{}) bool {
 				return false
 			}
 		}
+		if len(s) > 20 { // canonical, so it has no leading zero: out of the profile, and not converted
+			return false
+		}
 		n, ok := new(big.Int).SetString(s, 10)
 		return ok && n.CmpAbs(big.NewInt(elemid.PoCLimit)) <= 0
 	case []interface{}:
@@ -132,8 +136,11 @@ func runV2(raw []byte, base responseWire, out ioWriter) int {
 		return reject(CodeNumericProfile, "a number in the observed state is outside cic-poc-numeric/1", "observed", ExitRejected)
 	}
 	obs := conformance.NewObservation()
+	entries := observationSet{}
 	for _, o := range rq.Observation {
-		obs.Set(o.Path, conformance.Coverage(o.Coverage))
+		if err := entries.add(obs, o.Path, o.Path, o.Coverage); err != nil {
+			return reject(CodeRequestInvalid, err.Error(), "", ExitRejected)
+		}
 	}
 	cp := plan.ConformancePlanV2{}
 	for _, fp := range rq.Plan.Scalars {
@@ -152,14 +159,50 @@ func runV2(raw []byte, base responseWire, out ioWriter) int {
 	if err != nil {
 		return reject(CodeRequestInvalid, err.Error(), "intent", ExitRejected)
 	}
+	// the object key a planned list or a nested planned scalar goes through; the path is read by its grammar, never cut as text
+	listKeys := map[string]bool{}
+	through := func(path string, list bool) {
+		if segs, perr := pathtext.Parse(path); perr == nil && len(segs) > 0 && !segs[0].IsItem && (list || len(segs) > 1) {
+			listKeys[segs[0].Field] = true
+		}
+	}
+	for _, c := range rq.Plan.Collections {
+		through(c.Path, true)
+	}
+	for _, fp := range rq.Plan.Scalars {
+		through(fp.Path, false)
+	}
 	observed, err := materialize(rq.Observed, func(k string, val interface{}) materialized.FieldEvidence {
-		if _, isContainer := val.([]interface{}); isContainer {
+		// the value of a planned list stays readable whatever its coverage says, so that a wrong type cannot hide
+		if listKeys[k] {
 			return materialized.NewObservationFieldEvidence(conformance.CoverageObserved, val)
 		}
-		return materialized.NewObservationFieldEvidence(obs.Coverage("$."+k), val)
+		// the evidence of a key is the entry of its canonical path; a name with no canonical writing has none
+		path, ferr := pathtext.Format([]pathtext.Seg{{Field: k}})
+		if ferr != nil {
+			return materialized.NewObservationFieldEvidence(conformance.CoverageUnobserved, val)
+		}
+		return materialized.NewObservationFieldEvidence(obs.Coverage(path), val)
 	})
 	if err != nil {
 		return reject(CodeRequestInvalid, err.Error(), "observed", ExitRejected)
+	}
+	if r := cp.Validate(); r != nil {
+		return reject(r.Code, r.Detail, r.Side, ExitRejected)
+	}
+	for _, o := range rq.Observation {
+		if _, perr := pathtext.Parse(o.Path); perr != nil {
+			return reject(CodeRequestInvalid, fmt.Sprintf("the observation entry %q is no cic-path/1 path", o.Path), "", ExitRejected)
+		}
+	}
+	planned := map[string]string{}
+	for _, fp := range cp.Scalars {
+		if segs, perr := pathtext.Parse(fp.Path); perr == nil && len(segs) == 1 {
+			planned[segs[0].Field] = fp.Path
+		}
+	}
+	if path, found := absentButThere(rq.Observed, obs, planned); found {
+		return reject(plan.CodeCoverageContradiction, path+" is covered absent and is there", "observed", ExitRejected)
 	}
 	v, refusal, err := verdict.EvaluateAndBuildV2(intent, observed, obs, cp, elemid.ProfilePoC)
 	if err != nil {

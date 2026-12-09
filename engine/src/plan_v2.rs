@@ -5,6 +5,10 @@
 
 use crate::conformance::{classify_field_value, CompareType, Coverage, FieldVerdict, Observation};
 use crate::elemid::{identities, KeySpec, Profile};
+use crate::lists::{
+    check_ancestors, check_numbers, check_parents, check_path, check_presence, enclosing_v2,
+    judge_list, list_at, nested, ListFacts, MAX_PATH_BYTES, MAX_PATH_SEGMENTS,
+};
 use crate::materialized::{FieldEvidence, MaterializedObject};
 use crate::pathtext::{self, Seg};
 use crate::plan::{aggregate, ConsumedField, FieldPlan, ObjectVerdict};
@@ -49,8 +53,11 @@ pub struct Refusal {
 
 /// The names of a path of field segments only, or `None`.
 fn field_names(path: &str) -> Option<Vec<String>> {
+    if path.len() > MAX_PATH_BYTES {
+        return None;
+    }
     let segs = pathtext::parse(path).ok()?;
-    if segs.is_empty() {
+    if segs.is_empty() || segs.len() > MAX_PATH_SEGMENTS {
         return None;
     }
     segs.into_iter()
@@ -62,7 +69,8 @@ fn field_names(path: &str) -> Option<Vec<String>> {
 }
 
 impl ConformancePlanV2 {
-    /// Checks the plan without panicking: strict canonical field paths, no repeated path, a key for every collection.
+    /// Checks the plan without panicking: strict canonical field paths, no repeated or overlapping path, a key and at least one
+    /// compared element field for every collection.
     ///
     /// # Errors
     /// [`PLAN_INVALID`].
@@ -77,8 +85,26 @@ impl ConformancePlanV2 {
                 return Err(bad);
             }
         }
+        if self
+            .collections
+            .iter()
+            .any(|c| field_names(&c.path).is_none())
+        {
+            return Err(bad);
+        }
+        let scalars = self.scalars.iter().map(|f| f.path.as_str());
+        let all: Vec<&str> = scalars
+            .chain(self.collections.iter().map(|c| c.path.as_str()))
+            .collect();
+        if nested(&all, enclosing_v2) {
+            return Err(bad);
+        }
         for c in &self.collections {
-            if field_names(&c.path).is_none() || !seen.insert(c.path.clone()) || c.keys.is_empty() {
+            if !seen.insert(c.path.clone()) || c.keys.is_empty() || c.elements.is_empty() {
+                return Err(bad);
+            }
+            // the declaration is valid or not whatever the lists hold (an empty or a missing list included)
+            if crate::elemid::check_declaration(&c.keys).is_some() {
                 return Err(bad);
             }
             let mut inner = BTreeSet::new();
@@ -86,6 +112,10 @@ impl ConformancePlanV2 {
                 if field_names(&ef.path).is_none() || !inner.insert(ef.path.clone()) {
                     return Err(bad);
                 }
+            }
+            let fields: Vec<&str> = c.elements.iter().map(|e| e.path.as_str()).collect();
+            if nested(&fields, enclosing_v2) {
+                return Err(bad);
             }
         }
         Ok(())
@@ -125,20 +155,21 @@ fn scalar_coverage(
     obs.coverage(path)
 }
 
-/// The elements of a keyed list: none when the list is absent or not a list.
-fn elements_of<'a>(root: &'a MaterializedObject, names: &[String]) -> &'a [Value] {
-    match resolve(root, names) {
-        Some(Value::Seq(l)) => l,
-        _ => &[],
-    }
+/// The path names as borrowed segments.
+fn borrowed(names: &[String]) -> Vec<&str> {
+    names.iter().map(String::as_str).collect()
 }
 
-/// The canonical path of an element field: the list path, the identity selector, the element field names.
-fn element_path(coll_path: &str, identity: &str, element_field: &str) -> Option<String> {
+/// The canonical path of an element, or of a field below it: the list path, the identity selector, the names.
+fn element_path(coll_path: &str, identity: &str, names: &[String]) -> Option<String> {
     let mut segs = pathtext::parse(&format!("{coll_path}{identity}")).ok()?;
-    for n in field_names(element_field)? {
-        segs.push(Seg::Field(n));
-    }
+    segs.extend(names.iter().cloned().map(Seg::Field));
+    pathtext::format(&segs).ok()
+}
+
+/// The canonical text of a path of field names.
+fn field_path(names: &[String]) -> Option<String> {
+    let segs: Vec<Seg> = names.iter().cloned().map(Seg::Field).collect();
     pathtext::format(&segs).ok()
 }
 
@@ -181,6 +212,7 @@ pub fn evaluate_v2(
     plan: &ConformancePlanV2,
     profile: Profile,
 ) -> Result<ObjectVerdict, Refusal> {
+    check_numbers(intent, observed)?;
     plan.validate()?;
     let mut fields = BTreeMap::new();
     let mut consumed = BTreeMap::new();
@@ -189,7 +221,17 @@ pub fn evaluate_v2(
             code: PLAN_INVALID,
             side: "",
         })?;
+        for (side, root) in [("intent", intent), ("observed", observed)] {
+            check_path(root, &borrowed(&names), side)?;
+        }
         let coverage = scalar_coverage(observed, &fp.path, &names, obs);
+        check_ancestors(obs, coverage, &enclosing_v2(&fp.path))?;
+        for k in 1..names.len() {
+            if let Some(c) = field_path(&names[..k]).and_then(|a| obs.recorded(&a)) {
+                check_presence(c, resolve(observed, &names[..k]).is_some())?;
+            }
+        }
+        check_presence(coverage, resolve(observed, &names).is_some())?;
         classify(
             &mut fields,
             &mut consumed,
@@ -206,35 +248,88 @@ pub fn evaluate_v2(
             side: "",
         })?;
         let mut sides: Vec<BTreeMap<String, &Value>> = Vec::new();
+        let mut present = Vec::new();
         for (side, root) in [("intent", intent), ("observed", observed)] {
-            let list = elements_of(root, &names);
+            check_path(root, &borrowed(&names), side)?;
+            let list = list_at(resolve(root, &names), side)?;
+            present.push(list.is_some());
+            let list = list.unwrap_or_default();
             let ids = identities(&c.keys, list, profile).map_err(|code| Refusal { code, side })?;
             sides.push(ids.into_iter().zip(list.iter()).collect());
         }
         let all: BTreeSet<&String> = sides.iter().flat_map(BTreeMap::keys).collect();
-        for id in all {
+        let mut only_one_side = Vec::new();
+        for id in &all {
+            let id: &str = id;
+            let mut paths = Vec::new();
             for ef in &c.elements {
-                let path = element_path(&c.path, id, &ef.path).ok_or(Refusal {
-                    code: PLAN_INVALID,
-                    side: "",
-                })?;
                 let enames = field_names(&ef.path).ok_or(Refusal {
                     code: PLAN_INVALID,
                     side: "",
                 })?;
+                let path = element_path(&c.path, id, &enames).ok_or(Refusal {
+                    code: PLAN_INVALID,
+                    side: "",
+                })?;
+                for (n, side) in ["intent", "observed"].into_iter().enumerate() {
+                    if let Some(e) = sides[n].get(id) {
+                        check_parents(e, &borrowed(&enames), side)?;
+                    }
+                }
                 let iv = sides[0].get(id).and_then(|e| walk(e, &enames));
                 let ov = sides[1].get(id).and_then(|e| walk(e, &enames));
+                let coverage = obs.coverage(&path);
+                check_ancestors(obs, coverage, &enclosing_v2(&path))?;
+                // the entry of the element itself, and of every object between it and the field
+                for k in 0..enames.len() {
+                    if let Some(c) =
+                        element_path(&c.path, id, &enames[..k]).and_then(|a| obs.recorded(&a))
+                    {
+                        let there = sides[1].get(id).and_then(|e| walk(e, &enames[..k]));
+                        check_presence(c, there.is_some())?;
+                    }
+                }
+                check_presence(coverage, ov.is_some())?;
                 classify(
                     &mut fields,
                     &mut consumed,
                     &path,
-                    obs.coverage(&path),
+                    coverage,
                     iv,
                     ov,
                     ef.compare,
                 );
+                paths.push(path);
+            }
+            if !sides[0].contains_key(id) || !sides[1].contains_key(id) {
+                only_one_side.push(paths);
             }
         }
+        let list_coverage = obs.coverage(&c.path);
+        check_ancestors(obs, list_coverage, &enclosing_v2(&c.path))?;
+        // the entries above the list agree with the observed value also where no element leads a check through them
+        let list_names = field_names(&c.path).ok_or(Refusal {
+            code: PLAN_INVALID,
+            side: "",
+        })?;
+        for k in 1..list_names.len() {
+            if let Some(entry) = field_path(&list_names[..k]).and_then(|a| obs.recorded(&a)) {
+                check_presence(entry, resolve(observed, &list_names[..k]).is_some())?;
+            }
+        }
+        judge_list(
+            &mut fields,
+            &mut consumed,
+            &c.path,
+            ListFacts {
+                coverage: list_coverage,
+                intent_present: present[0],
+                observed_present: present[1],
+                elements: all.len(),
+                observed_ids: sides[1].keys().cloned().collect(),
+                only_one_side: &only_one_side,
+            },
+        )?;
     }
     Ok(ObjectVerdict {
         object: aggregate(&fields),

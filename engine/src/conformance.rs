@@ -34,11 +34,14 @@
 //! verified against real Go output before being encoded — see that
 //! function's own doc comment for what each round found and fixed.
 
-use crate::canonical::{canonical_float, to_canonical_json};
+use crate::canonical::{
+    ambiguous_fraction, canonical_float, exponent_over_limit, float_rational, over_digit_limit,
+    to_canonical_json, MAX_EXPONENT,
+};
 use crate::reader::Value;
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::{FromPrimitive, Num};
+use num_traits::Num;
 use std::str::FromStr;
 
 /// B3's coverage axis. See module docs for why this is four values, not
@@ -91,6 +94,34 @@ impl Observation {
     /// hold, same as it would be in Go.
     pub fn set(&mut self, path: impl Into<String>, coverage: Coverage) {
         self.0.insert(path.into(), coverage);
+    }
+
+    /// A copy with every path rewritten by `name`; `Err` with one of the paths when two entries of different coverage
+    /// become one path.
+    ///
+    /// # Errors
+    /// The rewritten path two disagreeing entries share.
+    pub fn renamed(&self, name: impl Fn(&str) -> String) -> Result<Self, String> {
+        let mut out = Self::new();
+        for (path, coverage) in &self.0 {
+            let n = name(path);
+            if out.recorded(&n).is_some_and(|have| have != *coverage) {
+                return Err(n);
+            }
+            out.set(n, *coverage);
+        }
+        Ok(out)
+    }
+
+    /// The paths an entry was written for, in order.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// The coverage written for `path`, `None` if none was written.
+    #[must_use]
+    pub fn recorded(&self, path: &str) -> Option<Coverage> {
+        self.0.get(path).copied()
     }
 
     /// `path`'s recorded coverage, or `Coverage::Unobserved` if nothing was
@@ -177,7 +208,10 @@ fn compare_numeric(intent: &Value, observed: &Value) -> (bool, bool) {
 /// Whether `v` is one of the three numeric `Value` variants (a numeric
 /// *string* is not).
 fn is_numeric_value(v: &Value) -> bool {
-    matches!(v, Value::Int(_) | Value::BigInt(_) | Value::Float(_))
+    matches!(
+        v,
+        Value::Int(_) | Value::BigInt(_) | Value::Float(_) | Value::Decimal(_)
+    )
 }
 
 /// `compare.go`'s `jsonKind`: the JSON kind of a value, for exact
@@ -187,7 +221,7 @@ fn json_kind(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "bool",
-        Value::Int(_) | Value::BigInt(_) | Value::Float(_) => "number",
+        Value::Int(_) | Value::BigInt(_) | Value::Float(_) | Value::Decimal(_) => "number",
         Value::Str(_) => "string",
         Value::Seq(_) => "array",
         Value::Map(_) => "object",
@@ -204,6 +238,12 @@ fn compare_exact(intent: &Value, observed: &Value) -> (bool, bool) {
     if i_num || o_num {
         if i_num != o_num {
             return (false, false); // number vs non-number -> not comparable
+        }
+        // a float no canonical form exists for is not comparable, never a panic
+        if matches!(intent, Value::Float(f) if !f.is_finite())
+            || matches!(observed, Value::Float(f) if !f.is_finite())
+        {
+            return (false, false);
         }
         return (
             canonical_number_string(intent) == canonical_number_string(observed),
@@ -225,6 +265,7 @@ fn canonical_number_string(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::BigInt(n) => n.canonical(),
         Value::Float(f) => canonical_float(*f),
+        Value::Decimal(d) => canonical_float(d.value()),
         _ => unreachable!("canonical_number_string is only called where is_numeric_value(v)"),
     }
 }
@@ -239,22 +280,29 @@ fn canonical_equal(a: &Value, b: &Value) -> bool {
     matches!((to_canonical_json(a), to_canonical_json(b)), (Ok(x), Ok(y)) if x == y)
 }
 
-/// Ported from `compare.go`'s `asRat`: coerces a value to an exact rational
-/// for numeric-comparator equality — never a lossy `f64` midpoint. Returns
-/// `None` for anything that isn't numeric-compatible, mirroring `asRat`'s
-/// own `(nil, false)`, including non-finite floats (`BigRational::from_f64`
-/// returns `None` for `NaN`/`Infinity`, matching `big.Rat.SetFloat64`'s
-/// documented `nil` for the same inputs, verified empirically against both
-/// in this session).
+/// Ported from `compare.go`'s `asRat`: coerces a value to an exact rational for numeric-comparator equality, by decimal
+/// value: a float is the decimal of its shortest text, a literal the float does not hold is its own text. `None` for what is
+/// not a number, for a non-finite float and for a text over the digit limit, which is not converted.
 fn as_rational(v: &Value) -> Option<BigRational> {
     match v {
         Value::Int(i) => Some(BigRational::from_integer(BigInt::from(*i))),
-        Value::BigInt(n) => BigInt::from_str(n.as_str())
+        Value::BigInt(n) if !over_digit_limit(n.as_str()) => BigInt::from_str(n.as_str())
             .ok()
             .map(BigRational::from_integer),
-        Value::Float(f) => BigRational::from_f64(*f),
-        Value::Str(s) => rat_from_string(s),
-        Value::Null | Value::Bool(_) | Value::Seq(_) | Value::Map(_) => None,
+        Value::Float(f) => float_rational(*f),
+        Value::Decimal(d) if !over_digit_limit(d.as_str()) => rat_from_string(d.as_str()),
+        Value::Str(s)
+            if !over_digit_limit(s) && !exponent_over_limit(s) && !ambiguous_fraction(s) =>
+        {
+            rat_from_string(s)
+        }
+        Value::BigInt(_)
+        | Value::Decimal(_)
+        | Value::Str(_)
+        | Value::Null
+        | Value::Bool(_)
+        | Value::Seq(_)
+        | Value::Map(_) => None,
     }
 }
 
@@ -283,7 +331,7 @@ fn as_rational(v: &Value) -> Option<BigRational> {
 /// real Go output before being encoded below (this module's own tests
 /// carry the vectors). This closes the grammar-parity gap the first
 /// round's doc comment named rather than closed.
-fn rat_from_string(s: &str) -> Option<BigRational> {
+pub(crate) fn rat_from_string(s: &str) -> Option<BigRational> {
     let bytes = s.as_bytes();
     let mut i = 0usize;
     let neg = parse_sign(bytes, &mut i);
@@ -525,6 +573,10 @@ fn apply_exponent(
         return None; // the marker consumed but no exponent digits -- invalid
     }
     let exp: u32 = digits.parse().ok()?;
+    // not a number, whatever follows: no power of that size is ever computed (the same bound as `exponent_over_limit`)
+    if exp > MAX_EXPONENT {
+        return None;
+    }
     let scale = BigRational::from_integer(num_traits::Pow::pow(BigInt::from(exponent_base), exp));
     Some(if neg { value / scale } else { value * scale })
 }
@@ -594,9 +646,27 @@ pub fn classify_field_value(
 }
 
 #[cfg(test)]
+mod renamed_tests {
+    use super::{Coverage, Observation};
+
+    #[test]
+    fn two_spellings_are_one_entry_only_when_they_agree() {
+        let name = |p: &str| p.trim_start_matches('/').to_string();
+        let mut obs = Observation::new();
+        obs.set("a", Coverage::Observed);
+        obs.set("/a", Coverage::Observed);
+        let one = obs.renamed(name).expect("agreeing entries");
+        assert_eq!(one.recorded("a"), Some(Coverage::Observed));
+        obs.set("/a", Coverage::Absent);
+        assert_eq!(obs.renamed(name).expect_err("disagreeing entries"), "a");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::reader::Map;
+    use num_traits::FromPrimitive as _;
 
     fn map(pairs: &[(&str, Value)]) -> Value {
         let mut m = Map::default();
@@ -604,6 +674,17 @@ mod tests {
             m.push(*k, v.clone());
         }
         Value::Map(m)
+    }
+
+    // Go's big.Rat.SetString allows one underscore directly after a base prefix, never without one.
+    #[test]
+    fn underscore_after_a_fraction_prefix() {
+        for text in ["0x_1/1", "0b_1/1", "1/0x_2"] {
+            assert!(rat_from_string(text).is_some(), "{text}");
+        }
+        for text in ["_1/1", "1/_2"] {
+            assert!(rat_from_string(text).is_none(), "{text}");
+        }
     }
 
     // Mirrors TestCompare_Exact in compare_test.go, case for case.

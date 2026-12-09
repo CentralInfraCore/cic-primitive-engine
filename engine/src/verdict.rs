@@ -13,7 +13,7 @@
 //!   was executed and `observation_digest` is [`observation_digest`] of the
 //!   `consumed` map `evaluate` recorded -- the existing normative projections,
 //!   called, never recomputed or re-derived here;
-//! * `verdict_schema_version` is the bare integer `1` (`VERDICT-SCHEMA.md`).
+//! * `verdict_schema_version` is a bare integer, `3` (`VERDICT-SCHEMA.md`).
 //!
 //! # Two entry points, and what each one guarantees
 //!
@@ -56,12 +56,12 @@ use crate::conformance::Observation;
 use crate::digest_projection::{conformance_plan_digest, observation_digest};
 use crate::error::{code, Error, Result, Stage};
 use crate::materialized::MaterializedObject;
-use crate::plan::{aggregate, evaluate, ConformancePlan, ObjectConformance, ObjectVerdict};
+use crate::plan::{aggregate, evaluate_checked, ConformancePlan, ObjectConformance, ObjectVerdict};
 use crate::reader::{Map, Value};
 
 /// The only `verdict_schema_version` this module produces. Incremented on any
 /// backward-incompatible change to the verdict contract (`VERDICT-SCHEMA.md`).
-pub const VERDICT_SCHEMA_VERSION: i64 = 1;
+pub const VERDICT_SCHEMA_VERSION: i64 = 3;
 
 /// The five required fields, in the order the schema lists them. There is no
 /// optional member and no way to leave one out.
@@ -88,7 +88,15 @@ pub fn evaluate_verdict(
     obs: &Observation,
     plan: &ConformancePlan,
 ) -> Result<ConformanceVerdict> {
-    let result = evaluate(intent, observed, obs, plan);
+    let result = evaluate_checked(intent, observed, obs, plan).map_err(|r| {
+        Error::new(
+            r.code,
+            "R-EVAL-INPUT",
+            Stage::Validate,
+            "$",
+            format!("the {} side is refused", r.side),
+        )
+    })?;
     build_verdict(plan, &result)
 }
 
@@ -132,6 +140,9 @@ fn plan_can_produce(plan: &ConformancePlan, path: &str) -> bool {
         return true;
     }
     plan.collections.iter().any(|cp| {
+        if cp.path == path {
+            return true; // the verdict of the list itself
+        }
         let head = format!("{}/{{", cp.path);
         cp.elements.iter().any(|ef| {
             let tail = format!("}}/{}", ef.path);
@@ -295,7 +306,7 @@ mod tests {
     fn a_real_evaluate_result_builds_all_five_fields() {
         let (plan, result) = sample();
         let v = build_verdict(&plan, &result).expect("consistent");
-        assert_eq!(v.verdict_schema_version, 1);
+        assert_eq!(v.verdict_schema_version, 3);
         assert_eq!(v.object, ObjectConformance::Drift);
         assert_eq!(v.fields.len(), 2);
         assert!(v.conformance_plan_digest.starts_with("sha256:"));
@@ -344,7 +355,7 @@ mod tests {
                 "verdict_schema_version"
             ]
         );
-        assert_eq!(m.get("verdict_schema_version"), Some(&Value::Int(1)));
+        assert_eq!(m.get("verdict_schema_version"), Some(&Value::Int(3)));
     }
 
     #[test]
@@ -356,7 +367,7 @@ mod tests {
         assert_eq!(a, b);
         let text = String::from_utf8(a).unwrap();
         assert!(text.starts_with("{\"conformance_plan_digest\":\"sha256:"));
-        assert!(text.ends_with("\"verdict_schema_version\":1}"));
+        assert!(text.ends_with("\"verdict_schema_version\":3}"));
     }
 
     #[test]
@@ -540,7 +551,7 @@ mod tests {
             }],
         };
         let empty = ObjectVerdict {
-            object: ObjectConformance::Conformant,
+            object: ObjectConformance::Incomplete,
             fields: BTreeMap::new(),
             consumed: BTreeMap::new(),
         };

@@ -133,14 +133,63 @@ func (cp ConformancePlan) Validate() {
 			panic(fmt.Sprintf("plan: invalid CompareType %q in scalar field plan %q", string(fp.Compare), fp.Path))
 		}
 	}
+	planned := map[string]bool{}
+	var all []string
+	add := func(path string) {
+		normal, ok := legacyPath(path)
+		if !ok {
+			panic(fmt.Sprintf("plan: %q is not a planned path (one leading / at most, no empty segment, within the bounds)", path))
+		}
+		if planned[normal] {
+			panic(fmt.Sprintf("plan: path %q is planned twice", path))
+		}
+		planned[normal] = true
+		all = append(all, normal)
+	}
+	for _, fp := range cp.Scalars {
+		add(fp.Path)
+	}
+	for _, coll := range cp.Collections {
+		add(coll.Path)
+	}
+	if outer, inner, found := nested(all, legacyOuter); found {
+		panic(fmt.Sprintf("plan: path %q lies inside path %q", inner, outer))
+	}
 	for _, coll := range cp.Collections {
 		if !coll.Collection.Topology.Valid() {
 			panic(fmt.Sprintf("plan: invalid CollectionTopology %q in collection plan %q", string(coll.Collection.Topology), coll.Path))
 		}
+		// Only a keyed list has elements that can be told apart and compared field by field: a set or an atomic list is
+		// compared whole, as a scalar field.
+		if coll.Collection.Topology != collection.TopologyMap {
+			panic(fmt.Sprintf("plan: collection plan %q needs the map topology, not %q", coll.Path, string(coll.Collection.Topology)))
+		}
+		if len(coll.Collection.Keys) == 0 {
+			panic(fmt.Sprintf("plan: collection plan %q declares no key", coll.Path))
+		}
+		for _, k := range coll.Collection.Keys {
+			if !legacyKeyName(k) {
+				panic(fmt.Sprintf("plan: collection plan %q declares a key name that cannot be written in a path: %q", coll.Path, k))
+			}
+		}
+		if len(coll.Elements) == 0 {
+			panic(fmt.Sprintf("plan: collection plan %q compares no element field", coll.Path))
+		}
+		fields := map[string]bool{}
+		var inner []string
 		for _, fp := range coll.Elements {
 			if !fp.Compare.Valid() {
 				panic(fmt.Sprintf("plan: invalid CompareType %q in element field plan %q of collection %q", string(fp.Compare), fp.Path, coll.Path))
 			}
+			normal, ok := legacyPath(fp.Path)
+			if !ok || fields[normal] {
+				panic(fmt.Sprintf("plan: element path %q of collection %q is not a planned path or is planned twice", fp.Path, coll.Path))
+			}
+			fields[normal] = true
+			inner = append(inner, normal)
+		}
+		if outer, in, found := nested(inner, legacyOuter); found {
+			panic(fmt.Sprintf("plan: element path %q lies inside element path %q of collection %q", in, outer, coll.Path))
 		}
 	}
 }
@@ -163,7 +212,8 @@ const (
 	// ObjectDrift -- at least one field is DRIFT or NOT_COMPARABLE.
 	ObjectDrift ObjectConformance = "DRIFT"
 	// ObjectIncomplete -- no drift, but at least one planned field was
-	// UNOBSERVED, so full conformance cannot be claimed.
+	// UNOBSERVED, or nothing was compared at all, so full conformance
+	// cannot be claimed.
 	ObjectIncomplete ObjectConformance = "INCOMPLETE"
 )
 
@@ -338,32 +388,174 @@ type ObjectVerdict struct {
 // Panics if cp is malformed -- see ConformancePlan.Validate's own doc
 // comment for why this must be checked here, unconditionally, rather
 // than left to whichever per-field call paths execution happens to
-// take.
+// take. Panics with the *Refusal if the input is refused; EvaluateChecked
+// returns it instead.
 func Evaluate(
 	intent, observed materialized.MaterializedObject,
 	obs *conformance.Observation,
 	cp ConformancePlan,
 ) ObjectVerdict {
+	v, refusal := EvaluateChecked(intent, observed, obs, cp)
+	if refusal != nil {
+		panic(refusal)
+	}
+	return v
+}
+
+// EvaluateChecked is Evaluate with a refused input returned: a planned path that meets a value of the wrong type, an element
+// that cannot be identified, or an observation entry that contradicts the observed list. Still panics on a malformed plan.
+func EvaluateChecked(
+	intent, observed materialized.MaterializedObject,
+	obs *conformance.Observation,
+	cp ConformancePlan,
+) (ObjectVerdict, *Refusal) {
+	if refusal := checkNumbers(intent, observed); refusal != nil {
+		return ObjectVerdict{}, refusal
+	}
 	cp.Validate()
+	obs, refusal := LegacyObservation(obs)
+	if refusal != nil {
+		return ObjectVerdict{}, refusal
+	}
 
 	fields := make(map[string]conformance.FieldVerdict)
 	consumed := make(map[string]ConsumedField)
+	sides := []struct {
+		name string
+		root materialized.MaterializedObject
+	}{{"intent", intent}, {"observed", observed}}
 
 	for _, fp := range cp.Scalars {
+		for _, side := range sides {
+			if r := checkPath(side.root, strings.Split(strings.Trim(fp.Path, "/"), "/"), side.name, fp.Path); r != nil {
+				return ObjectVerdict{}, r
+			}
+		}
+		segments := strings.Split(strings.Trim(fp.Path, "/"), "/")
+		iv, _ := resolvePath(intent, segments[0])
+		ov, _ := resolvePath(observed, segments[0])
+		if r := checkSelectors([2]interface{}{iv, ov}, segments[1:], fp.Path); r != nil {
+			return ObjectVerdict{}, r
+		}
 		coverage := scalarCoverage(observed, fp.Path, obs)
+		if r := checkAncestors(obs, fp.Path, coverage, enclosing(fp.Path)); r != nil {
+			return ObjectVerdict{}, r
+		}
+		for _, a := range legacyOuter(LegacyName(fp.Path)) {
+			if c, ok := obs.Recorded(a); ok {
+				_, present := resolvePath(observed, a)
+				if r := checkPresence(c, present, a); r != nil {
+					return ObjectVerdict{}, r
+				}
+			}
+		}
+		_, present := resolvePath(observed, fp.Path)
+		if r := checkPresence(coverage, present, fp.Path); r != nil {
+			return ObjectVerdict{}, r
+		}
 		classifyAt(fields, consumed, intent, observed, coverage, fp.Path, fp.Compare)
 	}
 
 	for _, coll := range cp.Collections {
-		for _, ek := range elementKeys(intent, observed, coll) {
+		present := [2]bool{}
+		elements := [2]map[string]map[string]interface{}{}
+		for i, side := range sides {
+			if r := checkPath(side.root, strings.Split(strings.Trim(coll.Path, "/"), "/"), side.name, coll.Path); r != nil {
+				return ObjectVerdict{}, r
+			}
+			if i == 1 {
+				segments := strings.Split(strings.Trim(coll.Path, "/"), "/")
+				iv, _ := resolvePath(intent, segments[0])
+				ov, _ := resolvePath(observed, segments[0])
+				if r := checkSelectors([2]interface{}{iv, ov}, segments[1:], coll.Path); r != nil {
+					return ObjectVerdict{}, r
+				}
+			}
+			value, found := resolvePath(side.root, coll.Path)
+			list, there, r := listAt(value, found, side.name, coll.Path)
+			if r != nil {
+				return ObjectVerdict{}, r
+			}
+			ids, r := identify(coll.Collection, list, side.name, coll.Path)
+			if r != nil {
+				return ObjectVerdict{}, r
+			}
+			present[i] = there
+			elements[i] = map[string]map[string]interface{}{}
+			for n, id := range ids {
+				elements[i][id], _ = list[n].(map[string]interface{})
+			}
+		}
+		observedIDs := make([]string, 0, len(elements[1]))
+		for id := range elements[1] {
+			observedIDs = append(observedIDs, id)
+		}
+		union := elementKeys(intent, observed, coll)
+		if r := checkObservationSelectors(obs, coll.Path, union); r != nil {
+			return ObjectVerdict{}, r
+		}
+		var onlyOneSide [][]string
+		for _, ek := range union {
+			iv, inIntent := elements[0][ek]
+			ov, inObserved := elements[1][ek]
+			if inIntent && inObserved && !keyTypesAgree(coll.Collection.Keys, iv, ov) {
+				return ObjectVerdict{}, &Refusal{Code: CodeElementIdentity, Side: "observed", Detail: coll.Path + ": the identity " + ek + " is made of keys of different types"}
+			}
+			var paths []string
 			for _, ef := range coll.Elements {
+				for i, side := range sides {
+					if e, ok := elements[i][ek]; ok {
+						if r := checkParents(e, strings.Split(strings.Trim(ef.Path, "/"), "/"), side.name, coll.Path); r != nil {
+							return ObjectVerdict{}, r
+						}
+					}
+				}
+				if r := checkSelectors([2]interface{}{iv, ov}, strings.Split(strings.Trim(ef.Path, "/"), "/"), coll.Path); r != nil {
+					return ObjectVerdict{}, r
+				}
 				path := coll.Path + "/{" + ek + "}/" + ef.Path
+				name := LegacyName(path)
 				// Element-level paths stay Observation-authoritative --
 				// see scalarCoverage's own doc comment for why only
 				// scalar (single-segment) paths get the other rule.
-				coverage := obs.Coverage(path)
+				coverage := obs.Coverage(name)
+				if r := checkAncestors(obs, path, coverage, enclosing(path)); r != nil {
+					return ObjectVerdict{}, r
+				}
+				for _, a := range legacyOuter(name) {
+					if c, ok := obs.Recorded(a); ok {
+						_, present := resolvePath(observed, a)
+						if r := checkPresence(c, present, a); r != nil {
+							return ObjectVerdict{}, r
+						}
+					}
+				}
+				_, present := resolvePath(observed, path)
+				if r := checkPresence(coverage, present, path); r != nil {
+					return ObjectVerdict{}, r
+				}
 				classifyAt(fields, consumed, intent, observed, coverage, path, ef.Compare)
+				paths = append(paths, path)
 			}
+			if !inIntent || !inObserved {
+				onlyOneSide = append(onlyOneSide, paths)
+			}
+		}
+		listCoverage := obs.Coverage(LegacyName(coll.Path))
+		if r := checkAncestors(obs, coll.Path, listCoverage, enclosing(coll.Path)); r != nil {
+			return ObjectVerdict{}, r
+		}
+		// the entries above the list agree with the observed value also where no element leads a check through them
+		for _, a := range legacyOuter(LegacyName(coll.Path)) {
+			if c, ok := obs.Recorded(a); ok {
+				_, there := resolvePath(observed, a)
+				if r := checkPresence(c, there, a); r != nil {
+					return ObjectVerdict{}, r
+				}
+			}
+		}
+		if r := judgeList(fields, consumed, coll.Path, listCoverage, present[0], present[1], len(union), observedIDs, onlyOneSide); r != nil {
+			return ObjectVerdict{}, r
 		}
 	}
 
@@ -371,7 +563,7 @@ func Evaluate(
 		Object:   aggregate(fields),
 		Fields:   fields,
 		Consumed: consumed,
-	}
+	}, nil
 }
 
 // scalarCoverage is the Go peer of plan.rs's own scalar_coverage --
@@ -387,16 +579,16 @@ func Evaluate(
 func scalarCoverage(observed materialized.MaterializedObject, path string, obs *conformance.Observation) conformance.Coverage {
 	key := strings.Trim(path, "/")
 	if key == "" || strings.Contains(key, "/") || strings.Contains(key, "{") {
-		return obs.Coverage(path)
+		return obs.Coverage(LegacyName(path))
 	}
 	field, ok := observed.Get(key)
 	if !ok {
-		return obs.Coverage(path)
+		return obs.Coverage(LegacyName(path))
 	}
 	if coverage, ok := field.Evidence.Coverage(); ok {
 		return coverage
 	}
-	return obs.Coverage(path)
+	return obs.Coverage(LegacyName(path))
 }
 
 // classifyAt classifies one planned path: resolves it on both roots,
@@ -428,7 +620,8 @@ func classifyAt(
 }
 
 // aggregate reduces per-field verdicts to the object verdict --
-// precedence DRIFT/NOT_COMPARABLE > UNOBSERVED > CONFORMANT, the Go
+// precedence DRIFT/NOT_COMPARABLE > UNOBSERVED > CONFORMANT; with no
+// field verdict at all nothing was compared, which is INCOMPLETE. The Go
 // peer of plan.rs's own aggregate, identical to conformance.go's own.
 func aggregate(fields map[string]conformance.FieldVerdict) ObjectConformance {
 	hasDrift, hasUnobserved := false, false
@@ -443,7 +636,7 @@ func aggregate(fields map[string]conformance.FieldVerdict) ObjectConformance {
 	switch {
 	case hasDrift:
 		return ObjectDrift
-	case hasUnobserved:
+	case hasUnobserved, len(fields) == 0:
 		return ObjectIncomplete
 	default:
 		return ObjectConformant

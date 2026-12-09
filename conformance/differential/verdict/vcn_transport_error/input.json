@@ -17,6 +17,10 @@
   "observed": {},
   "observation": [
     {
+      "path": "/tags",
+      "coverage": "unobserved"
+    },
+    {
       "path": "/cidr_block",
       "coverage": "unobserved"
     },
