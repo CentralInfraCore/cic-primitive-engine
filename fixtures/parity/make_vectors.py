@@ -122,6 +122,44 @@ refuse("nesting-257-after-an-escaped-quote", nested(257, 'a\\"b'), "E_REQUEST_IN
 succeed("brackets-in-a-string-are-no-levels", req({"s": "[" * 400}, {"s": "["}, [], {"scalars": [], "collections": []}))
 
 
+# every wire struct is an object: an array in its place (read member by member in the declared order by a derived decoder) is E_REQUEST_INVALID, in both
+# programs, wherever it stands in the request (r7 B1)
+def as_arrays():
+    """The request of a list collection with its parts, each replaced in turn by the array form of the same members."""
+    full = json.loads(req(ELEM, ELEM, [{"path": "$.l", "coverage": "observed"}], LIST))
+    keys = full["plan"]["collections"][0]["keys"]
+    elements = full["plan"]["collections"][0]["elements"]
+    entry = full["observation"][0]
+    out = {}
+    d = json.loads(json.dumps(full)); d["observation"] = [[entry["path"], entry["coverage"]]]; out["observation-entry"] = d
+    d = json.loads(json.dumps(full)); d["plan"]["collections"][0]["keys"] = [[keys[0]["name"], keys[0]["type"]]]; out["key"] = d
+    d = json.loads(json.dumps(full)); d["plan"]["collections"][0]["elements"] = [[elements[0]["path"], elements[0]["compare"]]]; out["element-field"] = d
+    d = json.loads(json.dumps(full)); c = d["plan"]["collections"][0]; d["plan"]["collections"] = [[c["path"], c["keys"], c["elements"]]]; out["collection"] = d
+    d = json.loads(json.dumps(full)); d["plan"]["scalars"] = [["$.n", "exact"]]; out["scalar-field"] = d
+    d = json.loads(json.dumps(full)); d["plan"] = [d["plan"]["scalars"], d["plan"]["collections"]]; out["plan"] = d
+    return out, full
+
+
+arrays, full_request = as_arrays()
+for name, doc in arrays.items():
+    refuse("array-for-object-" + name, json.dumps(doc, separators=(",", ":")), "E_REQUEST_INVALID")
+refuse("array-for-object-whole-request", json.dumps([2, "cic-path/1", "cic-elemid/1", "cic-poc-numeric/1", ELEM, ELEM,
+       [["$.l", "observed"]], [[], [["$.l", [["k", "string"]], [["$.v", "exact"]]]]]], separators=(",", ":")), "E_REQUEST_INVALID")
+refuse("array-for-object-protocol-number-alone", "[3]", "E_REQUEST_INVALID")
+
+# a missing or null protocol is a malformed request, not another protocol: E_REQUEST_INVALID whatever the rest holds (r7 B2)
+for text in ("{}", "null", '{"protocol":null}'):
+    refuse("protocol-" + {"{}": "missing-empty", "null": "null-document", '{"protocol":null}': "null"}[text], text, "E_REQUEST_INVALID")
+no_protocol = {k: v for k, v in json.loads(req({"a": 1}, {"a": 1}, SEEN, OK)).items() if k != "protocol"}
+refuse("protocol-missing-protocol-2-body", json.dumps(no_protocol, separators=(",", ":")), "E_REQUEST_INVALID")
+refuse("protocol-null-protocol-2-body", json.dumps(dict(no_protocol, protocol=None), separators=(",", ":")), "E_REQUEST_INVALID")
+
+# the depth limit comes before the protocol number: a request of another protocol that nests too deep is E_REQUEST_INVALID, not E_PROTOCOL (r7, the depth guard)
+deep = "[" * 300 + "]" * 300
+refuse("too-deep-and-another-protocol", '{"protocol":3,"x":' + deep + "}", "E_REQUEST_INVALID")
+refuse("too-deep-and-protocol-1", '{"protocol":1,"x":' + deep + "}", "E_REQUEST_INVALID")
+
+
 def run_go(request):
     """The recorded answer of the Go command (the engine member removed) for a request, parsed."""
     out = subprocess.run([os.environ["GO_EVAL"]], input=request.encode(), capture_output=True).stdout

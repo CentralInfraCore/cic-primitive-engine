@@ -24,6 +24,38 @@ use std::io::{Read, Write};
 /// The request is bounded.
 const MAX_REQUEST: usize = 4 << 20;
 
+/// A value that has to be written as a JSON object. The derived `Deserialize` of a struct also reads a JSON array, member by member in the
+/// declared order, which would make `[2,...]` the same request as the object: the contract reads a request strictly and the Go program refuses
+/// every array where an object is due (docs/EVAL-CLI.md), so every wire struct below is read through this wrapper.
+struct Obj<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Obj<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw: &'de RawValue = <&'de RawValue>::deserialize(d)?;
+        if !raw.get().trim_start().starts_with('{') {
+            return Err(serde::de::Error::custom("an object is required here"));
+        }
+        serde_json::from_str::<T>(raw.get())
+            .map(Obj)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// A list of wire objects: every element has to be an object.
+fn objects<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    Ok(Vec::<Obj<T>>::deserialize(d)?
+        .into_iter()
+        .map(|o| o.0)
+        .collect())
+}
+
+/// One wire object: it has to be an object.
+fn object<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+    Ok(Obj::<T>::deserialize(d)?.0)
+}
+
 /// The members of a protocol 2 request, each kept as its raw text where the original token matters.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,7 +68,9 @@ struct Request<'a> {
     intent: &'a RawValue,
     #[serde(borrow)]
     observed: &'a RawValue,
+    #[serde(deserialize_with = "objects")]
     observation: Vec<ObsEntry>,
+    #[serde(deserialize_with = "object")]
     plan: PlanWire,
 }
 
@@ -61,7 +95,9 @@ struct FieldWire {
 #[serde(deny_unknown_fields)]
 struct CollWire {
     path: String,
+    #[serde(deserialize_with = "objects")]
     keys: Vec<KeyWire>,
+    #[serde(deserialize_with = "objects")]
     elements: Vec<FieldWire>,
 }
 
@@ -78,7 +114,9 @@ struct KeyWire {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PlanWire {
+    #[serde(deserialize_with = "objects")]
     scalars: Vec<FieldWire>,
+    #[serde(deserialize_with = "objects")]
     collections: Vec<CollWire>,
 }
 
@@ -329,7 +367,7 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
     struct Header {
         protocol: Option<i64>,
     }
-    if let Ok(h) = serde_json::from_str::<Header>(raw) {
+    if let Ok(Obj(h)) = serde_json::from_str::<Obj<Header>>(raw) {
         // a missing or null protocol is a malformed request, not another protocol (as in the Go command)
         if h.protocol.is_none() {
             return Err(bad("protocol is required".into()));
@@ -343,7 +381,7 @@ fn evaluate(raw: &str) -> Result<(Vec<u8>, String), Refuse> {
             });
         }
     }
-    let rq: Request = serde_json::from_str(raw).map_err(|e| bad(e.to_string()))?;
+    let Obj(rq): Obj<Request> = serde_json::from_str(raw).map_err(|e| bad(e.to_string()))?;
     // the request document comes first: its shape and text, the members of the states included, before the protocol and the
     // profile are looked at, as in the Go command (a number that cannot be read is the numeric profile's to name)
     for (side, member) in [("intent", rq.intent), ("observed", rq.observed)] {

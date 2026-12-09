@@ -233,6 +233,9 @@ The three scheme/profile members are required and must be exactly these values; 
 The request is read strictly, and the Go program and the Rust command read it alike: a member name is matched case-exactly, a repeated member (at any
 depth) and an undeclared member are refused, and every declared member is required, so the same bytes cannot mean two things for a request that is
 bound to a digest. All of these are `E_REQUEST_INVALID` (exit 3), pinned by the `strict-*` and `contract-*` vectors.
+A struct written as an array of its members, where an object is due (an observation entry, the plan, a planned field, a collection, a key, an element
+field, or the whole request), is `E_REQUEST_INVALID` (exit 3) in both programs, pinned by the `array-for-object-*` vectors. A request that nests deeper than
+256 container levels is `E_REQUEST_INVALID` whatever protocol number it names: the limit comes before the protocol number (`too-deep-*` vectors).
 
 Another protocol number never yields a verdict and never falls back to an evaluation under a protocol the request did not name. The two programs
 differ on the code, by design: the Rust command speaks protocol 2 only and answers `E_PROTOCOL` (exit 2); the Go program speaks 1 and 2, so a request

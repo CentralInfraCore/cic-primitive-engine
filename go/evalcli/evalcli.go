@@ -353,10 +353,16 @@ func Run(in io.Reader, out io.Writer, opts Options) int {
 		return reject(CodeRequestInvalid, fmt.Sprintf("the request nests deeper than %d container levels", MaxNesting), ExitRejected)
 	}
 	var hdr struct {
-		Protocol int `json:"protocol"`
+		Protocol *int `json:"protocol"`
 	}
-	if json.Unmarshal(raw, &hdr) == nil && hdr.Protocol == ProtocolV2 {
-		return runV2(raw, resp, out)
+	if json.Unmarshal(raw, &hdr) == nil {
+		// a missing or null protocol member is a malformed request, not another protocol (docs/EVAL-CLI.md, as in the Rust command)
+		if hdr.Protocol == nil {
+			return reject(CodeRequestInvalid, "protocol is required", ExitRejected)
+		}
+		if *hdr.Protocol == ProtocolV2 {
+			return runV2(raw, resp, out)
+		}
 	}
 	var rq requestWire
 	dec := json.NewDecoder(bytes.NewReader(raw))

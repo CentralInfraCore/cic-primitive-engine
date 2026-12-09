@@ -590,6 +590,141 @@
      "verdict_digest": "sha256:cf4e0e2a64897f4d2e758dc7d5a514130156e6cf56324c665ff1276e03d398b2"
     }
    }
+  },
+  {
+   "name": "array-for-object-observation-entry",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[[\"$.l\",\"observed\"]],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-key",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[[\"k\",\"string\"]],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-element-field",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[[\"$.v\",\"exact\"]]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-collection",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[],\"collections\":[[\"$.l\",[{\"name\":\"k\",\"type\":\"string\"}],[{\"path\":\"$.v\",\"compare\":\"exact\"}]]]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-scalar-field",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[[\"$.n\",\"exact\"]],\"collections\":[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-plan",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observed\":{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},\"observation\":[{\"path\":\"$.l\",\"coverage\":\"observed\"}],\"plan\":[[],[{\"path\":\"$.l\",\"keys\":[{\"name\":\"k\",\"type\":\"string\"}],\"elements\":[{\"path\":\"$.v\",\"compare\":\"exact\"}]}]]}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-whole-request",
+   "request": "[2,\"cic-path/1\",\"cic-elemid/1\",\"cic-poc-numeric/1\",{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},{\"l\":[{\"k\":\"\\u0001\",\"v\":1}]},[[\"$.l\",\"observed\"]],[[],[[\"$.l\",[[\"k\",\"string\"]],[[\"$.v\",\"exact\"]]]]]]",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "array-for-object-protocol-number-alone",
+   "request": "[3]",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "protocol-missing-empty",
+   "request": "{}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "protocol-null-document",
+   "request": "null",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "protocol-null",
+   "request": "{\"protocol\":null}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "protocol-missing-protocol-2-body",
+   "request": "{\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "protocol-null-protocol-2-body",
+   "request": "{\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"a\":1},\"observed\":{\"a\":1},\"observation\":[{\"path\":\"$.a\",\"coverage\":\"observed\"}],\"plan\":{\"scalars\":[{\"path\":\"$.a\",\"compare\":\"exact\"}],\"collections\":[]},\"protocol\":null}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "too-deep-and-another-protocol",
+   "request": "{\"protocol\":3,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "too-deep-and-protocol-1",
+   "request": "{\"protocol\":1,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
   }
  ]
 }

@@ -15,8 +15,8 @@ eltérés és nincs specifikációs hiba. A kérések determinisztikusak (`--see
 
 | # | Osztály (a kért kategória) | Mit generál | Esetek | Eltérés / spec-hiba |
 |---|---|---|---|---|
-| 0 | spec-elvárások (hibakód, kilépési kód, oldal, digest megléte) | az `EVAL-CLI.md` kimondott mondatai, mondatonként, mindkét programra | 74 | 0 |
-| 1 | bemeneti szerkezet és típusok | hiányzó/ismétlődő/más kisbetűs/extra tag, minden tag minden típussal, terv-szerkezet, `keys` deklarációk üres/hiányzó listával | 141 | 0 |
+| 0 | spec-elvárások (hibakód, kilépési kód, oldal, digest megléte) | az `EVAL-CLI.md` kimondott mondatai, mondatonként, mindkét programra | 98 | 0 |
+| 1 | bemeneti szerkezet és típusok | hiányzó/ismétlődő/más kisbetűs/extra tag, minden tag minden típussal, terv-szerkezet, `keys` deklarációk üres/hiányzó listával | 155 | 0 |
 | 2 | JSON és Unicode | üres/BOM/szemét/több dokumentum, érvénytelen UTF-8, vezérlőkarakterek, minden szóköz-fajta hat helyen, 29 sztring háromféle helyen, szurrogát- és escape-változatok | 195 | 0 |
 | 3 | számábrázolás és határok | 37 literál érték- és kulcshelyen, egész kulcs, 2^53 határ, 4096 jegy, `1e400`, `-0` | 98 | 0 |
 | 4 | útvonalak és szelektorok | 40 útvonalforma megfigyelésben, skalár-, gyűjtemény- és elemtervben; páros bejegyzések eltérő lefedettséggel | 237 | 0 |
@@ -25,13 +25,13 @@ eltérés és nincs specifikációs hiba. A kérések determinisztikusak (`--see
 | 7 | hibaprecedencia | 25 hiba összes párja és egyenként (kérés-dokumentum → számok → terv → megfigyelés → lefedettség → elemazonosság) | 368 | 0 |
 | 8 | parancsszint | méretkorlát (4 MiB, +1 bájt), hiányzó/`null` `protocol`, beágyazás 50–5000 | 27 | 0 |
 | 9 | szelektor-korpusz (r7 D8) | 12 kulcstípus × 26 szelektor-írásmód × 2 végződés (`$.l[{…}]` és `$.l[{…}].v`) megfigyelési útvonalként, mindkét oldalon egy elemmel | 624 | 0 |
-| | **összesen** | | **2210** | **0** |
+| | **összesen** | | **2248** | **0** |
 
 Az r6-ban talált S8–S10 eltéréseket a tulajdonos döntései zárták (a részletes döntési előterjesztés nem publikus): a tab minden JSON-szóköz helyén
 olvasható; a közös mélységkorlát 256 konténerszint (a gyökér az 1., 255/256/257 pinelve); túlméretes kérésnél nincs `request_digest`;
-hiányzó vagy `null` `protocol` `E_REQUEST_INVALID`; a kulcsdeklaráció érvényessége a listáktól függetlenül ellenőrzött (`E_PLAN_INVALID`);
+hiányzó vagy `null` `protocol` `E_REQUEST_INVALID` (a Go-ban is: az r7 reviewer B2 leletére javítva); minden wire-struktúra objektumként olvasott, tömbalak `E_REQUEST_INVALID` (a Rust-ban is: B1); a kulcsdeklaráció érvényessége a listáktól függetlenül ellenőrzött (`E_PLAN_INVALID`);
 S10: parancsszinten a kétszer megnevezett útvonal `E_REQUEST_INVALID`, a könyvtár `E_COVERAGE_CONTRADICTION`-t ad, ha a parancs nélkül hívják.
-Mért: 2210 eset, 0 eltérés, 0 spec-hiba, mindkét program mind a 74 spec-elvárást teljesíti.
+Mért: 2248 eset, 0 eltérés, 0 spec-hiba, mindkét program mind a 98 spec-elvárást teljesíti.
 
 ## Amit a mátrix **nem** vizsgál (még nem vizsgált felületek)
 
@@ -48,11 +48,11 @@ Mért: 2210 eset, 0 eltérés, 0 spec-hiba, mindkét program mind a 74 spec-elv�
 - **Mutációs ellenőrzés:** az r6 mutáns-besorolás részletes dokumentuma nem publikus. Itt csak a korlátja szerepel: a Rust 340 mutánsának nyers
   kimenete az r6 futásból nem maradt meg, a felbontás (312 elfogott, 3 túlélő, 1 azóta megölt tesztrés, 6 időtúllépés, 18 nem fordul) dokumentált, nem
   újramért; a védekező invariáns (`verdict_v2.rs:136`, Go `verdict/v2.go:48-55`) elérhetetlenségét kódolvasás és `grep` indokolja, nem futtatott
-  bizonyítás. Egy mutáns a mélységkorlát őrén (`cli/src/eval.rs`, a `nests_too_deep` kikapcsolása a `run`-ban) **a szerződés szintjén ekvivalens**:
-  őr nélkül a 257 szintnél mélyebb kérést az olvasó saját korlátja utasítja el, ugyanazzal a kóddal, kilépéssel és oldallal (mért: 257, 300, 1000, 5000 szint),
-  csak az üzenet más, az pedig nem szerződés. Az őr teszi a korlátot a szerződéséve, nem a dekóderéve, ezért marad. A korlát elhelyezése tesztelt,
-  a szövegét nem rögzítjük.
-  bizonyítás. Az újramérés a végleges, pusholt commiton a CI-ban és a helyi futásban készül, a commit-SHA-hoz kötve.
+  bizonyítás. A mélységkorlát őrét (`cli/src/eval.rs`, a `nests_too_deep` hívása a `run`-ban) korábban tévesen **ekvivalens** mutánsnak írtuk le: az
+  r7 reviewer ellenpéldája megcáfolta. Őr nélkül a `{"protocol":3,"x":[…300 szint…]}` kérés `E_PROTOCOL`-t (exit 2) kap a helyes `E_REQUEST_INVALID`
+  (exit 3) helyett, mert a protokollszám ellenőrzése megelőzné az olvasó mélységkorlátját. A korábbi mérés csak protokoll 2 kéréssel készült, ezért nem látta.
+  A közös vektor (`too-deep-and-another-protocol`, `too-deep-and-protocol-1`) és a mátrix spec-elvárása most rögzíti; az őr mutánsát a vektor megöli.
+  Az újramérés a végleges, pusholt commiton a CI-ban és a helyi futásban készül, a commit-SHA-hoz kötve.
 
 ## Hogyan bővül
 

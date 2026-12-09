@@ -92,6 +92,28 @@ def selector_corpus():
 
 
 
+def array_forms(base):
+    """The request `base` with one wire struct at a time replaced by the array of its members (observation entry, plan, scalar, collection, key,
+    element field), and the whole request as one array. A request of protocol 2 with a list plan is the model."""
+    import copy
+    listed = copy.deepcopy(base)
+    listed["plan"] = LISTPLAN
+    listed["observation"] = [{"path": "$.l", "coverage": "observed"}]
+    out = {}
+    def with_(f):
+        d = copy.deepcopy(listed); f(d); return d
+    coll = lambda d: d["plan"]["collections"][0]
+    out["observation entry"] = with_(lambda d: d.__setitem__("observation", [[d["observation"][0]["path"], d["observation"][0]["coverage"]]]))
+    out["plan"] = with_(lambda d: d.__setitem__("plan", [d["plan"]["scalars"], d["plan"]["collections"]]))
+    out["scalar field"] = with_(lambda d: d["plan"].__setitem__("scalars", [["$.n", "exact"]]))
+    out["collection"] = with_(lambda d: d["plan"].__setitem__("collections", [[coll(d)["path"], coll(d)["keys"], coll(d)["elements"]]]))
+    out["key"] = with_(lambda d: coll(d).__setitem__("keys", [["k", "string"]]))
+    out["element field"] = with_(lambda d: coll(d).__setitem__("elements", [["$.v", "exact"]]))
+    out["whole request"] = [listed[m] for m in ("protocol", "path_scheme", "identity_scheme", "profile", "intent", "observed", "observation", "plan")]
+    return out
+
+
+
 def cases(seed):
     """Generates every request of the matrix, class by class, deterministically from the seed."""
     rnd = random.Random(seed)
@@ -115,6 +137,17 @@ def cases(seed):
         add("1 structure", "repeated " + m, s[:-1] + "," + k + dumps(BASE[m]) + "}")
         add("1 structure", "case " + m, s.replace(k, '"%s":' % m.upper(), 1))
     add("1 structure", "extra member", dict(BASE, extra=1))
+    # every wire struct written as an array of its members in the declared order, wherever it stands (r7 B1), and the whole request as one array
+    for name, doc in array_forms(BASE).items():
+        add("1 structure", "array form: " + name, doc)
+    # no protocol member, or a null one, with a body of either protocol (r7 B2)
+    legacy = {"intent": {"n": 1}, "observed": {"n": 1}, "observation": [{"path": "/n", "coverage": "observed"}],
+              "plan": {"scalars": [{"path": "/n", "compare": "exact"}], "collections": []}}
+    for name, doc in (("empty object", {}), ("null protocol only", {"protocol": None}), ("legacy body", legacy), ("legacy body, null protocol", dict(legacy, protocol=None)),
+                      ("protocol 2 body", {k: v for k, v in BASE.items() if k != "protocol"})):
+        add("1 structure", "no protocol: " + name, doc)
+    add("1 structure", "no protocol: document null", "null")
+    add("1 structure", "array of the protocol number", "[3]")
     for path, sub in [("plan", {"scalars": [], "collections": [], "x": 1}), ("plan", {"Scalars": [], "collections": []}),
                       ("plan", {"scalars": []}), ("plan", {"collections": []}), ("plan", {})]:
         r = dict(BASE); r[path] = sub; add("1 structure", "plan " + dumps(sub), r)
@@ -361,6 +394,11 @@ def spec_cases():
             r["intent"].pop("l"); r["observed"].pop("l")
             r["observation"] = [{"path": "$.n", "coverage": "observed"}]
         e("key declaration with " + why + ", no list", mut(bad_decl), 3, "E_PLAN_INVALID", doc="the validity of a key declaration is judged on the declaration alone: a bad one is E_PLAN_INVALID also when the lists are missing")
+    for name, doc in array_forms(BASE).items():
+        e("array form: " + name, doc, 3, "E_REQUEST_INVALID", doc="the request is read strictly, in both programs: a struct written as an array, where an object is due, is E_REQUEST_INVALID (exit 3)")
+    for name, text in (("empty object", "{}"), ("null document", "null"), ("null protocol only", '{"protocol":null}'), ("array of the number", "[3]")):
+        e("no protocol: " + name, text, 3, "E_REQUEST_INVALID", doc="a missing or null protocol member is E_REQUEST_INVALID (exit 3), a present other value E_PROTOCOL")
+    e("too deep and another protocol", '{"protocol":3,"x":' + "[" * 300 + "]" * 300 + "}", 3, "E_REQUEST_INVALID", doc="a document deeper than 256 container levels is E_REQUEST_INVALID, whatever protocol it names")
     e("protocol null", mut(lambda r: r.__setitem__("protocol", None)), 3, "E_REQUEST_INVALID", doc="a missing or null protocol member is E_REQUEST_INVALID (exit 3), a present other value E_PROTOCOL")
     e("protocol missing", mut(lambda r: r.pop("protocol")), 3, "E_REQUEST_INVALID", doc="a missing or null protocol member is E_REQUEST_INVALID (exit 3), a present other value E_PROTOCOL")
     e("two spellings of one path", mut(lambda r: r["observation"].append({"path": "$.n", "coverage": "absent"})), 3, "E_REQUEST_INVALID", doc="the observation names a path once: in the command a path named twice is E_REQUEST_INVALID, whatever the coverages")
