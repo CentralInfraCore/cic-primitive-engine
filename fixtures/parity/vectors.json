@@ -522,6 +522,74 @@
      "verdict_digest": "sha256:1b2873e02bcc7d47faf7d07c990ba613f80da19ccd8dfdfa2e33562312429188"
     }
    }
+  },
+  {
+   "name": "nesting-256",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"s\":\"a\",\"d\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]},\"observed\":{\"s\":\"a\"},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[]}}",
+   "expect": {
+    "exit": 0,
+    "response": {
+     "protocol": 2,
+     "request_digest": "sha256:91b79b771ff91e6c5e9cf43bdb79d1002235d829e35989ea85a7bcee8ad62be8",
+     "path_scheme": "cic-path/1",
+     "identity_scheme": "cic-elemid/1",
+     "profile": "cic-poc-numeric/1",
+     "verdict": {
+      "conformance_plan_digest": "sha256:96eefcc79ae611c32d5dd195ff93ea4c18a2055f736922b1fadfefe2be84ac2c",
+      "fields": {},
+      "identity_scheme": "cic-elemid/1",
+      "numeric_profile": "cic-poc-numeric/1",
+      "object": "INCOMPLETE",
+      "observation_digest": "sha256:01f2f9c28aa1d4d36a81ff042620b6677d25bf07c2bf4acc37b58658778a4fca",
+      "path_scheme": "cic-path/1",
+      "verdict_schema_version": 4
+     },
+     "verdict_digest": "sha256:cf4e0e2a64897f4d2e758dc7d5a514130156e6cf56324c665ff1276e03d398b2"
+    }
+   }
+  },
+  {
+   "name": "nesting-257",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"s\":\"a\",\"d\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]},\"observed\":{\"s\":\"a\"},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "nesting-257-after-an-escaped-quote",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"s\":\"a\\\\\\\"b\",\"d\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]},\"observed\":{\"s\":\"a\\\\\\\"b\"},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[]}}",
+   "expect": {
+    "exit": 3,
+    "code": "E_REQUEST_INVALID",
+    "side": ""
+   }
+  },
+  {
+   "name": "brackets-in-a-string-are-no-levels",
+   "request": "{\"protocol\":2,\"path_scheme\":\"cic-path/1\",\"identity_scheme\":\"cic-elemid/1\",\"profile\":\"cic-poc-numeric/1\",\"intent\":{\"s\":\"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\"},\"observed\":{\"s\":\"[\"},\"observation\":[],\"plan\":{\"scalars\":[],\"collections\":[]}}",
+   "expect": {
+    "exit": 0,
+    "response": {
+     "protocol": 2,
+     "request_digest": "sha256:8e15fec11edb2bc8bf4aaab453fbe7920ab500d3f6f2a0579548d9591aeced28",
+     "path_scheme": "cic-path/1",
+     "identity_scheme": "cic-elemid/1",
+     "profile": "cic-poc-numeric/1",
+     "verdict": {
+      "conformance_plan_digest": "sha256:96eefcc79ae611c32d5dd195ff93ea4c18a2055f736922b1fadfefe2be84ac2c",
+      "fields": {},
+      "identity_scheme": "cic-elemid/1",
+      "numeric_profile": "cic-poc-numeric/1",
+      "object": "INCOMPLETE",
+      "observation_digest": "sha256:01f2f9c28aa1d4d36a81ff042620b6677d25bf07c2bf4acc37b58658778a4fca",
+      "path_scheme": "cic-path/1",
+      "verdict_schema_version": 4
+     },
+     "verdict_digest": "sha256:cf4e0e2a64897f4d2e758dc7d5a514130156e6cf56324c665ff1276e03d398b2"
+    }
+   }
   }
  ]
 }

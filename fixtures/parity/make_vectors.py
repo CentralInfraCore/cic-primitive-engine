@@ -109,6 +109,19 @@ for where, state in (("empty-list", {"l": []}), ("missing-list", {}), ("one-elem
                                           decl_plan([{"name": "k", "type": "string"}, {"name": "j", "type": "integer"}])))
 
 
+# the nesting limit is 256 container levels counted from the root (the request is level 1); a bracket or an escaped quote inside a string is not a level
+def nested(total, string="a"):
+    """A request whose document is `total` container levels deep: an array under `intent`, after a string member."""
+    k = total - 2
+    return req({"s": string, "d": json.loads("[" * k + "]" * k)}, {"s": string}, [], {"scalars": [], "collections": []})
+
+
+succeed("nesting-256", nested(256))
+refuse("nesting-257", nested(257), "E_REQUEST_INVALID")
+refuse("nesting-257-after-an-escaped-quote", nested(257, 'a\\"b'), "E_REQUEST_INVALID")
+succeed("brackets-in-a-string-are-no-levels", req({"s": "[" * 400}, {"s": "["}, [], {"scalars": [], "collections": []}))
+
+
 def run_go(request):
     """The recorded answer of the Go command (the engine member removed) for a request, parsed."""
     out = subprocess.run([os.environ["GO_EVAL"]], input=request.encode(), capture_output=True).stdout

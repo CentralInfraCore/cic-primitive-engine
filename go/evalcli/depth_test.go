@@ -32,3 +32,22 @@ func TestNestingBracketsInAStringDoNotCount(t *testing.T) {
 		t.Error("an escaped quote ended the string")
 	}
 }
+
+// A string ends at its closing quote and what follows it is counted; an escaped quote does not end it, an escaped backslash does not escape the
+// quote after it. The same cases are pinned for the Rust command in cli/src/eval.rs.
+func TestNestingStringEnds(t *testing.T) {
+	open := strings.Repeat("[", 256)
+	for name, c := range map[string]struct {
+		doc     string
+		tooDeep bool
+	}{
+		"closing quote":              {`["a"` + open, true},
+		"escaped backslash":          {`["a\\"` + open, true},
+		"escaped quote stays inside": {`["a\"` + strings.Repeat("[", 400), false},
+		"escape is one byte":         {`["\""` + open, true},
+	} {
+		if got := nestsTooDeep([]byte(c.doc)); got != c.tooDeep {
+			t.Errorf("%s: nestsTooDeep = %v, want %v", name, got, c.tooDeep)
+		}
+	}
+}

@@ -728,6 +728,26 @@ mod depth_tests {
     }
 
     #[test]
+    fn a_string_ends_at_its_closing_quote_and_what_follows_is_counted() {
+        // `["a"` then 256 more openings: 257 levels in all, so too deep (a string that never ended would hide them)
+        let mut doc = b"[\"a\"".to_vec();
+        doc.extend(vec![b'['; 256]);
+        assert!(nests_too_deep(&doc));
+        // an escaped backslash does not escape the quote after it: the string ends there
+        let mut doc = b"[\"a\\\\\"".to_vec();
+        doc.extend(vec![b'['; 256]);
+        assert!(nests_too_deep(&doc));
+        // an escaped quote does not end it: the openings after it are still inside the string
+        let mut doc = b"[\"a\\\"".to_vec();
+        doc.extend(vec![b'['; 400]);
+        assert!(!nests_too_deep(&doc));
+        // the byte after a backslash is skipped as one: the closing quote right after `\\\"` ends the string
+        let mut doc = b"[\"\\\"\"".to_vec();
+        doc.extend(vec![b'['; 256]);
+        assert!(nests_too_deep(&doc));
+    }
+
+    #[test]
     fn a_tab_between_tokens_is_a_space_and_a_tab_in_a_string_stays() {
         assert_eq!(tabs_to_spaces("{\"a\":\t1}"), "{\"a\": 1}");
         assert_eq!(tabs_to_spaces("{\"a\":\"x\ty\"}"), "{\"a\":\"x\ty\"}");
