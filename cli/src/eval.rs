@@ -719,6 +719,20 @@ mod depth_tests {
     }
 
     #[test]
+    fn braces_give_the_level_back_too_and_a_closer_without_an_opener_is_ignored() {
+        let mut doc = Vec::new();
+        for _ in 0..300 {
+            doc.extend_from_slice(b"{}");
+        }
+        assert!(!nests_too_deep(&doc));
+        // a stray closer at level 0 is not a level below zero (the decoders refuse such a document later)
+        assert!(!nests_too_deep(b"]}]}"));
+        let mut doc = b"]]]".to_vec();
+        doc.extend(vec![b'['; 256]);
+        assert!(!nests_too_deep(&doc));
+    }
+
+    #[test]
     fn a_bracket_in_a_string_is_not_a_level() {
         let doc = format!("[\"{}\"]", "[".repeat(400));
         assert!(!nests_too_deep(doc.as_bytes()));

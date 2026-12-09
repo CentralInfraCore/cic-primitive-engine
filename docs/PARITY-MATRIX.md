@@ -48,6 +48,10 @@ Mért: 2210 eset, 0 eltérés, 0 spec-hiba, mindkét program mind a 74 spec-elv�
 - **Mutációs ellenőrzés:** az r6 mutáns-besorolás részletes dokumentuma nem publikus. Itt csak a korlátja szerepel: a Rust 340 mutánsának nyers
   kimenete az r6 futásból nem maradt meg, a felbontás (312 elfogott, 3 túlélő, 1 azóta megölt tesztrés, 6 időtúllépés, 18 nem fordul) dokumentált, nem
   újramért; a védekező invariáns (`verdict_v2.rs:136`, Go `verdict/v2.go:48-55`) elérhetetlenségét kódolvasás és `grep` indokolja, nem futtatott
+  bizonyítás. Egy mutáns a mélységkorlát őrén (`cli/src/eval.rs`, a `nests_too_deep` kikapcsolása a `run`-ban) **a szerződés szintjén ekvivalens**:
+  őr nélkül a 257 szintnél mélyebb kérést az olvasó saját korlátja utasítja el, ugyanazzal a kóddal, kilépéssel és oldallal (mért: 257, 300, 1000, 5000 szint),
+  csak az üzenet más, az pedig nem szerződés. Az őr teszi a korlátot a szerződéséve, nem a dekóderéve, ezért marad. A korlát elhelyezése tesztelt,
+  a szövegét nem rögzítjük.
   bizonyítás. Az újramérés a végleges, pusholt commiton a CI-ban és a helyi futásban készül, a commit-SHA-hoz kötve.
 
 ## Hogyan bővül

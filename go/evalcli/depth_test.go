@@ -51,3 +51,15 @@ func TestNestingStringEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestNestingBracesGiveTheLevelBackAndAStrayCloserIsIgnored(t *testing.T) {
+	if nestsTooDeep([]byte(strings.Repeat("{}", 300))) {
+		t.Error("300 sibling objects are one level deep, not 300")
+	}
+	if nestsTooDeep([]byte("]}]}")) {
+		t.Error("a stray closer counted as a level")
+	}
+	if nestsTooDeep([]byte("]]]" + strings.Repeat("[", 256))) {
+		t.Error("stray closers must not lower the depth below zero")
+	}
+}
